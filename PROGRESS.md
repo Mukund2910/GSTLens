@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 6 complete — GSTR-1 + GSTR-3B Parsers, 568 tests passing (2026-05-23)**
-Next: **Phase 7 — Matching Engine (3-pass, 13 statuses)**
+Last completed: **Phase 7 complete — Matching Engine (3-pass, 13 statuses, zero float), 615 tests passing (2026-05-23)**
+Next: **Phase 8 — Security + Upload Validation**
 Token reset count: **0 of ~30**
 Blockers: None
 
@@ -16,6 +16,7 @@ Blockers: None
 | 2026-05-23 | 0 | Phase 4 | Complete | 445 tests: PR parser (8 systems: Tally ERP9/Prime, Busy, Zoho, QuickBooks, Marg, Manual Excel, CSV+BOM), streaming, fuzzy cols |
 | 2026-05-23 | 0 | Phase 5 | Complete | 503 tests: Notice PDF parser (ASMT-10, DRC-01, DRC-03, DRC-07, REG-03, ADJ-01), OCR fallback via pytesseract, pdfplumber |
 | 2026-05-23 | 0 | Phase 6 | Complete | 568 tests: GSTR-1 parser (B2B/B2BA/CDNR/CDNA, net outward totals), GSTR-3B parser (Table 3.1 outward + Table 4 ITC + RCM) |
+| 2026-05-23 | 0 | Phase 7 | Complete | 615 tests: Matching engine (3-pass, 13 statuses, zero float), fuzzy_matcher, vendor_scorer, rcm_calculator, all 14 PRD scenarios |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
@@ -24,7 +25,7 @@ Blockers: None
 - [x] Phase 4: PR Parser (8 systems)
 - [x] Phase 5: Notice PDF Parser (6 types)
 - [x] Phase 6: GSTR-1 + GSTR-3B Parsers
-- [ ] Phase 7: Matching Engine
+- [x] Phase 7: Matching Engine
 - [ ] Phase 8: Security + Upload Validation
 - [ ] Phase 9: LLM Router
 - [ ] Phase 10: All 9 Agents + Prompts
