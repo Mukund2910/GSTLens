@@ -1,0 +1,75 @@
+{
+  "gstin": "29AAAAC0000A1ZW",
+  "ret_period": "032024",
+  "sup_details": {
+    "osup_det": {
+      "txval": 462000.00,
+      "iamt": 65880.00,
+      "camt": 9180.00,
+      "samt": 9180.00,
+      "csamt": 0.00
+    },
+    "osup_zero": {
+      "txval": 0.00,
+      "iamt": 0.00,
+      "csamt": 0.00
+    },
+    "osup_nil_exmp": {
+      "txval": 0.00
+    },
+    "isup_rev": {
+      "txval": 0.00,
+      "iamt": 0.00,
+      "camt": 0.00,
+      "samt": 0.00,
+      "csamt": 0.00
+    },
+    "osup_nongst": {
+      "txval": 0.00
+    }
+  },
+  "inter_sup": {
+    "unreg_details": [
+      {"pos": "05", "txval": 0.00, "iamt": 0.00}
+    ],
+    "comp_details": [
+      {"pos": "05", "txval": 0.00, "iamt": 0.00}
+    ],
+    "uin_details": [
+      {"pos": "05", "txval": 0.00, "iamt": 0.00}
+    ]
+  },
+  "itc_elg": {
+    "itc_avl": {
+      "isrc_imp_g": {"iamt": 0.00, "camt": 0.00, "samt": 0.00, "csamt": 0.00},
+      "isrc_imp_s": {"iamt": 0.00, "camt": 0.00, "samt": 0.00, "csamt": 0.00},
+      "isrc_ihsd": {"iamt": 0.00, "camt": 0.00, "samt": 0.00, "csamt": 0.00},
+      "isrc_other": {"iamt": 45000.00, "camt": 9000.00, "samt": 9000.00, "csamt": 0.00},
+      "isrc_rchrg": {"iamt": 0.00, "camt": 0.00, "samt": 0.00, "csamt": 0.00}
+    },
+    "itc_rev": {
+      "isrc_rule": {"iamt": 0.00, "camt": 0.00, "samt": 0.00, "csamt": 0.00},
+      "isrc_oth": {"iamt": 0.00, "camt": 0.00, "samt": 0.00, "csamt": 0.00}
+    },
+    "itc_inelg": {
+      "isrc_rule": {"iamt": 0.00, "camt": 0.00, "samt": 0.00, "csamt": 0.00},
+      "isrc_oth": {"iamt": 0.00, "camt": 0.00, "samt": 0.00, "csamt": 0.00}
+    },
+    "net_itc_inelg": {"iamt": 0.00, "camt": 0.00, "samt": 0.00, "csamt": 0.00}
+  },
+  "inward_sup": {
+    "isup_details": [
+      {"ty": "GST", "inter": 15000.00, "intra": 8000.00}
+    ],
+    "isup_rev": [
+      {"ty": "GST", "inter": 0.00, "intra": 0.00}
+    ]
+  },
+  "intr_ltfee": {
+    "intr_details": [
+      {"ty": "Integrated Tax", "intr": 0.00, "fee": 0.00},
+      {"ty": "Central Tax", "intr": 0.00, "fee": 0.00},
+      {"ty": "State/UT Tax", "intr": 0.00, "fee": 0.00}
+    ]
+  }
+}

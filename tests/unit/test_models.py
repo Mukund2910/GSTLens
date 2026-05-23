@@ -194,8 +194,8 @@ def test_all_13_unsupported_reasons_defined():
 
 # ─── ErrorCode ───────────────────────────────────────────────────────────────
 
-def test_all_29_error_codes_defined():
-    assert len(ErrorCode) == 29
+def test_all_31_error_codes_defined():
+    assert len(ErrorCode) == 31
 
 
 def test_error_code_values_are_strings():

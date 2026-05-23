@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 5 complete — Notice PDF Parser (6 types + OCR fallback), 503 tests passing (2026-05-23)**
-Next: **Phase 6 — GSTR-1 + GSTR-3B Parsers**
+Last completed: **Phase 6 complete — GSTR-1 + GSTR-3B Parsers, 568 tests passing (2026-05-23)**
+Next: **Phase 7 — Matching Engine (3-pass, 13 statuses)**
 Token reset count: **0 of ~30**
 Blockers: None
 
@@ -15,6 +15,7 @@ Blockers: None
 | 2026-05-23 | 0 | Phase 3 | Complete | 352 tests: GSTR-2B parser (v1/v2/v3 auto-detect), all 7 supply types, all 4 ITC fields, raw_source_key |
 | 2026-05-23 | 0 | Phase 4 | Complete | 445 tests: PR parser (8 systems: Tally ERP9/Prime, Busy, Zoho, QuickBooks, Marg, Manual Excel, CSV+BOM), streaming, fuzzy cols |
 | 2026-05-23 | 0 | Phase 5 | Complete | 503 tests: Notice PDF parser (ASMT-10, DRC-01, DRC-03, DRC-07, REG-03, ADJ-01), OCR fallback via pytesseract, pdfplumber |
+| 2026-05-23 | 0 | Phase 6 | Complete | 568 tests: GSTR-1 parser (B2B/B2BA/CDNR/CDNA, net outward totals), GSTR-3B parser (Table 3.1 outward + Table 4 ITC + RCM) |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
@@ -22,7 +23,7 @@ Blockers: None
 - [x] Phase 3: GSTR-2B Parser
 - [x] Phase 4: PR Parser (8 systems)
 - [x] Phase 5: Notice PDF Parser (6 types)
-- [ ] Phase 6: GSTR-1 + GSTR-3B Parsers
+- [x] Phase 6: GSTR-1 + GSTR-3B Parsers
 - [ ] Phase 7: Matching Engine
 - [ ] Phase 8: Security + Upload Validation
 - [ ] Phase 9: LLM Router
