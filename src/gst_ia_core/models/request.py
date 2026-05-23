@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+from decimal import Decimal
+from enum import StrEnum
+from pathlib import Path
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class TaskType(StrEnum):
+    GSTR2B_RECONCILE = 'GSTR2B_RECONCILE'
+    VENDOR_RISK_SCORE = 'VENDOR_RISK_SCORE'
+    CASH_FLOW_IMPACT = 'CASH_FLOW_IMPACT'
+    NOTICE_RESPONSE_DRAFT = 'NOTICE_RESPONSE_DRAFT'
+    FILING_CONSISTENCY_CHECK = 'FILING_CONSISTENCY_CHECK'
+    PURCHASE_REGISTER_AUDIT = 'PURCHASE_REGISTER_AUDIT'
+    MULTI_PERIOD_TREND = 'MULTI_PERIOD_TREND'
+    RCM_LIABILITY_CHECK = 'RCM_LIABILITY_CHECK'
+    ISD_DISTRIBUTION_CHECK = 'ISD_DISTRIBUTION_CHECK'
+
+
+class UnsupportedReason(StrEnum):
+    OUT_OF_DOMAIN = 'OUT_OF_DOMAIN'
+    MISSING_REQUIRED_INPUT = 'MISSING_REQUIRED_INPUT'
+    WRONG_FILE_FOR_TASK = 'WRONG_FILE_FOR_TASK'
+    UNSUPPORTED_FILE_FORMAT = 'UNSUPPORTED_FILE_FORMAT'
+    FILE_TOO_LARGE = 'FILE_TOO_LARGE'
+    TASK_AMBIGUOUS = 'TASK_AMBIGUOUS'
+    PORTAL_ACTION_REQUEST = 'PORTAL_ACTION_REQUEST'
+    PERIOD_MISMATCH = 'PERIOD_MISMATCH'
+    MULTI_GSTIN_CONFLICT = 'MULTI_GSTIN_CONFLICT'
+    INSUFFICIENT_DATA = 'INSUFFICIENT_DATA'
+    ENCRYPTION_DETECTED = 'ENCRYPTION_DETECTED'
+    MALFORMED_GSTR_JSON = 'MALFORMED_GSTR_JSON'
+    ADVICE_REQUEST = 'ADVICE_REQUEST'
+
+
+class ErrorCode(StrEnum):
+    # user_input — not retryable
+    TASK_UNSUPPORTED_OUT_OF_DOMAIN = 'TASK_UNSUPPORTED_OUT_OF_DOMAIN'
+    TASK_UNSUPPORTED_MISSING_INPUT = 'TASK_UNSUPPORTED_MISSING_INPUT'
+    TASK_UNSUPPORTED_WRONG_FILE = 'TASK_UNSUPPORTED_WRONG_FILE'
+    TASK_UNSUPPORTED_FILE_FORMAT = 'TASK_UNSUPPORTED_FILE_FORMAT'
+    TASK_UNSUPPORTED_FILE_TOO_LARGE = 'TASK_UNSUPPORTED_FILE_TOO_LARGE'
+    TASK_UNSUPPORTED_AMBIGUOUS = 'TASK_UNSUPPORTED_AMBIGUOUS'
+    TASK_UNSUPPORTED_PORTAL_ACTION = 'TASK_UNSUPPORTED_PORTAL_ACTION'
+    TASK_UNSUPPORTED_PERIOD_MISMATCH = 'TASK_UNSUPPORTED_PERIOD_MISMATCH'
+    TASK_UNSUPPORTED_MULTI_GSTIN = 'TASK_UNSUPPORTED_MULTI_GSTIN'
+    TASK_UNSUPPORTED_INSUFFICIENT_DATA = 'TASK_UNSUPPORTED_INSUFFICIENT_DATA'
+    TASK_UNSUPPORTED_ENCRYPTED = 'TASK_UNSUPPORTED_ENCRYPTED'
+    TASK_UNSUPPORTED_MALFORMED_JSON = 'TASK_UNSUPPORTED_MALFORMED_JSON'
+    TASK_UNSUPPORTED_ADVICE_REQUEST = 'TASK_UNSUPPORTED_ADVICE_REQUEST'
+    MAX_INVOICES_EXCEEDED = 'MAX_INVOICES_EXCEEDED'
+    # parse_error — not retryable
+    GSTR2B_PARSE_FAILED = 'GSTR2B_PARSE_FAILED'
+    GSTR2B_SCHEMA_VERSION_UNKNOWN = 'GSTR2B_SCHEMA_VERSION_UNKNOWN'
+    PR_FORMAT_UNRECOGNISED = 'PR_FORMAT_UNRECOGNISED'
+    PR_MISSING_REQUIRED_COLUMNS = 'PR_MISSING_REQUIRED_COLUMNS'
+    NOTICE_PDF_UNREADABLE = 'NOTICE_PDF_UNREADABLE'
+    NOTICE_TYPE_UNRECOGNISED = 'NOTICE_TYPE_UNRECOGNISED'
+    NOTICE_OCR_FAILED = 'NOTICE_OCR_FAILED'
+    NOTICE_FIELDS_INCOMPLETE = 'NOTICE_FIELDS_INCOMPLETE'
+    # rate_limit — retryable
+    ALL_LLMS_EXHAUSTED = 'ALL_LLMS_EXHAUSTED'
+    # internal — LLM_RESPONSE_INVALID retryable; others not
+    LLM_RESPONSE_INVALID = 'LLM_RESPONSE_INVALID'
+    MEMORY_LIMIT_EXCEEDED = 'MEMORY_LIMIT_EXCEEDED'
+    UNEXPECTED_ERROR = 'UNEXPECTED_ERROR'
+    # external — retryable
+    WEBHOOK_DELIVERY_FAILED = 'WEBHOOK_DELIVERY_FAILED'
+    VECTOR_DB_UNAVAILABLE = 'VECTOR_DB_UNAVAILABLE'
+    # security — not retryable
+    TENANT_ISOLATION_VIOLATION = 'TENANT_ISOLATION_VIOLATION'
+
+
+# Maps each error code to whether the caller should retry
+ERROR_CODE_RETRYABLE: dict[ErrorCode, bool] = {
+    ErrorCode.ALL_LLMS_EXHAUSTED: True,
+    ErrorCode.LLM_RESPONSE_INVALID: True,
+    ErrorCode.WEBHOOK_DELIVERY_FAILED: True,
+    ErrorCode.VECTOR_DB_UNAVAILABLE: True,
+}
+
+
+class AnalysisRequest(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    task: TaskType
+    gstr2b_path: Optional[Path] = None
+    purchase_register_path: Optional[Path] = None
+    sales_register_path: Optional[Path] = None
+    gstr1_path: Optional[Path] = None
+    gstr3b_path: Optional[Path] = None
+    notice_path: Optional[Path] = None
+    additional_gstr2b_paths: list[Path] = []
+    period: Optional[str] = None
+    lookback_months: int = Field(1, ge=1, le=12)
+    correlation_id: Optional[str] = None
+    include_raw_records: bool = False
+    max_invoices: int = Field(10_000, ge=1, le=50_000)
+
+
+class ValidationResult(BaseModel):
+    """Internal model from InputValidator — never returned to the public API."""
+    is_valid: bool
+    error_code: Optional[ErrorCode] = None
+    error_message: Optional[str] = None
+    unsupported_reason: Optional[UnsupportedReason] = None
