@@ -1,0 +1,6 @@
+﻿vendor_gstin,vendor_name,invoice_number,invoice_date,taxable_value,igst,cgst,sgst,cess,total
+27AAAAC0000A1Z0,Alpha Supplies Maharashtra,INV/2024/001,15-03-2024,100000,18000,0,0,0,118000
+29AAAAC0000A1ZW,Beta Traders Karnataka,INV-2024-002,10-03-2024,50000,0,4500,4500,0,59000
+33AAAAC0000A1Z7,Gamma Exports Tamil Nadu,GE-MAR-55,20-03-2024,200000,24000,0,0,0,224000
+07AAAAC0000A1Z2,Delta Services Delhi,DS/24/088,05-03-2024,80000,14400,0,0,0,94400
+24AAAAC0000A1Z6,Epsilon Goods Gujarat,EG-0112,25-03-2024,30000,0,2700,2700,0,35400
