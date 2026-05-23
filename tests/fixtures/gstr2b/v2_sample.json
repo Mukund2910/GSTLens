@@ -1,0 +1,173 @@
+{
+  "data": {
+    "gstin": "29AAAAC0000A1ZW",
+    "ret_period": "032024",
+    "gen_date": "14-04-2024",
+    "b2b": [
+      {
+        "ctin": "27BBBBB1234C1Z5",
+        "trdnm": "Alpha Supplies Pvt Ltd",
+        "inv": [
+          {
+            "inum": "INV/2024/0201",
+            "dt": "03-03-2024",
+            "val": 236000,
+            "pos": "29",
+            "rev": "N",
+            "itms": [
+              {
+                "num": 1,
+                "itm_det": {
+                  "rt": 18,
+                  "txval": 200000,
+                  "igst": 36000,
+                  "cgst": 0,
+                  "sgst": 0,
+                  "cess": 0
+                }
+              }
+            ],
+            "itcavl": "Y",
+            "elgblitc": 36000,
+            "diffprcnt": null,
+            "rchrg": "N"
+          },
+          {
+            "inum": "INV/2024/0202",
+            "dt": "18-03-2024",
+            "val": 14160,
+            "pos": "27",
+            "rev": "N",
+            "itms": [
+              {
+                "num": 1,
+                "itm_det": {
+                  "rt": 12,
+                  "txval": 12000,
+                  "igst": 1440,
+                  "cgst": 720,
+                  "sgst": 0,
+                  "cess": 0
+                }
+              }
+            ],
+            "itcavl": "Y",
+            "elgblitc": 2160,
+            "diffprcnt": 2,
+            "rchrg": "N"
+          }
+        ]
+      },
+      {
+        "ctin": "33DDDDD9012E3Z1",
+        "trdnm": "Gamma Services Ltd",
+        "inv": [
+          {
+            "inum": "GS-MAR-22",
+            "dt": "22-03-2024",
+            "val": 47200,
+            "pos": "29",
+            "rev": "N",
+            "itms": [
+              {
+                "num": 1,
+                "itm_det": {
+                  "rt": 18,
+                  "txval": 40000,
+                  "igst": 7200,
+                  "cgst": 0,
+                  "sgst": 0,
+                  "cess": 0
+                }
+              }
+            ],
+            "itcavl": "Y",
+            "elgblitc": 7200,
+            "diffprcnt": null,
+            "rchrg": "N"
+          }
+        ]
+      }
+    ],
+    "b2ba": [],
+    "cdnr": [
+      {
+        "ctin": "33DDDDD9012E3Z1",
+        "trdnm": "Gamma Services Ltd",
+        "nt": [
+          {
+            "ntnum": "CN/GS/2024/01",
+            "typ": "C",
+            "dt": "28-03-2024",
+            "val": 4720,
+            "pos": "29",
+            "rev": "N",
+            "itms": [
+              {
+                "num": 1,
+                "itm_det": {
+                  "rt": 18,
+                  "txval": 4000,
+                  "igst": 720,
+                  "cgst": 0,
+                  "sgst": 0,
+                  "cess": 0
+                }
+              }
+            ],
+            "itcavl": "Y",
+            "elgblitc": 720,
+            "rchrg": "N"
+          }
+        ]
+      }
+    ],
+    "cdna": [],
+    "isd": [
+      {
+        "isd": "07EEEEE3456F1Z9",
+        "docdet": [
+          {
+            "dt": "10-03-2024",
+            "docnum": "ISD/2024/V2/001",
+            "doctyp": "ISD",
+            "igst": 8000,
+            "cgst": 0,
+            "sgst": 0,
+            "cess": 0,
+            "elisgst": 8000,
+            "elicgst": 0
+          }
+        ]
+      }
+    ],
+    "impg": [
+      {
+        "port_code": "INMAA1",
+        "ref_date": "12-03-2024",
+        "boe_num": "5551234",
+        "boe_dt": "12-03-2024",
+        "boe_val": 750000,
+        "txval": 637000,
+        "igst": 114660,
+        "cess": 0
+      }
+    ],
+    "impgsez": [
+      {
+        "ctin": "24FFFFF7890G2Z6",
+        "trdnm": "SEZ Manufacturer Ltd",
+        "boe": [
+          {
+            "boe_num": "9991111",
+            "boe_dt": "20-03-2024",
+            "boe_val": 300000,
+            "txval": 254237,
+            "igst": 45763,
+            "cess": 0
+          }
+        ]
+      }
+    ]
+  }
+}

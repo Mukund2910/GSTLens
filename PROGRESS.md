@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 2 complete — GSTIN validator + normaliser, 253 tests passing (2026-05-23)**
-Next: **Phase 3 — GSTR-2B Parser**
+Last completed: **Phase 3 complete — GSTR-2B parser (v1/v2/v3), all 7 supply types, 352 tests passing (2026-05-23)**
+Next: **Phase 4 — PR Parser (8 source systems)**
 Token reset count: **0 of ~30**
 Blockers: None
 
@@ -12,11 +12,12 @@ Blockers: None
 | 2026-05-22 | 0 | Planning | — | Read PRD v3.0, created workflow plan |
 | 2026-05-23 | 0 | Phase 1 | Complete | 29 model tests passing, all schemas correct |
 | 2026-05-23 | 0 | Phase 2 | Complete | 253 tests: GSTIN validator (37 states, Mod-36 checksum), normaliser (all Indian date formats, Excel serials, BOM strip) |
+| 2026-05-23 | 0 | Phase 3 | Complete | 352 tests: GSTR-2B parser (v1/v2/v3 auto-detect), all 7 supply types, all 4 ITC fields, raw_source_key |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
 - [x] Phase 2: GSTIN + Normaliser
-- [ ] Phase 3: GSTR-2B Parser
+- [x] Phase 3: GSTR-2B Parser
 - [ ] Phase 4: PR Parser (8 systems)
 - [ ] Phase 5: Notice PDF Parser (6 types)
 - [ ] Phase 6: GSTR-1 + GSTR-3B Parsers

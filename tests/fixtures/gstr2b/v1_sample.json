@@ -1,0 +1,236 @@
+{
+  "gstin": "29AAAAC0000A1ZW",
+  "ret_period": "032024",
+  "b2b": [
+    {
+      "ctin": "27BBBBB1234C1Z5",
+      "trdnm": "Alpha Supplies Pvt Ltd",
+      "inv": [
+        {
+          "inum": "INV/2024/0101",
+          "dt": "05-03-2024",
+          "val": 118000,
+          "pos": "29",
+          "rev": "N",
+          "itms": [
+            {
+              "num": 1,
+              "itm_det": {
+                "rt": 18,
+                "txval": 100000,
+                "igst": 18000,
+                "cgst": 0,
+                "sgst": 0,
+                "cess": 0
+              }
+            }
+          ],
+          "itcavl": "Y",
+          "elgblitc": 18000,
+          "diffprcnt": null,
+          "rchrg": "N"
+        },
+        {
+          "inum": "INV/2024/0102",
+          "dt": "12-03-2024",
+          "val": 59000,
+          "pos": "29",
+          "rev": "Y",
+          "itms": [
+            {
+              "num": 1,
+              "itm_det": {
+                "rt": 18,
+                "txval": 50000,
+                "igst": 9000,
+                "cgst": 0,
+                "sgst": 0,
+                "cess": 0
+              }
+            }
+          ],
+          "itcavl": "N",
+          "elgblitc": 0,
+          "diffprcnt": null,
+          "rchrg": "Y"
+        }
+      ]
+    },
+    {
+      "ctin": "06CCCCC5678D2Z3",
+      "trdnm": "Beta Trading Co",
+      "inv": [
+        {
+          "inum": "BTC-2024-055",
+          "dt": "20-03-2024",
+          "val": 23600,
+          "pos": "29",
+          "rev": "N",
+          "itms": [
+            {
+              "num": 1,
+              "itm_det": {
+                "rt": 5,
+                "txval": 22000,
+                "igst": 1100,
+                "cgst": 550,
+                "sgst": 550,
+                "cess": 0
+              }
+            }
+          ],
+          "itcavl": "Y",
+          "elgblitc": 2200,
+          "diffprcnt": 1,
+          "rchrg": "N"
+        }
+      ]
+    }
+  ],
+  "b2ba": [
+    {
+      "ctin": "27BBBBB1234C1Z5",
+      "trdnm": "Alpha Supplies Pvt Ltd",
+      "inv": [
+        {
+          "oinum": "INV/2024/0050",
+          "odt": "10-02-2024",
+          "inum": "INV/2024/0050A",
+          "dt": "15-03-2024",
+          "val": 70800,
+          "pos": "29",
+          "rev": "N",
+          "itms": [
+            {
+              "num": 1,
+              "itm_det": {
+                "rt": 18,
+                "txval": 60000,
+                "igst": 10800,
+                "cgst": 0,
+                "sgst": 0,
+                "cess": 0
+              }
+            }
+          ],
+          "itcavl": "Y",
+          "elgblitc": 10800,
+          "diffprcnt": null,
+          "rchrg": "N"
+        }
+      ]
+    }
+  ],
+  "cdnr": [
+    {
+      "ctin": "27BBBBB1234C1Z5",
+      "trdnm": "Alpha Supplies Pvt Ltd",
+      "nt": [
+        {
+          "ntnum": "CN/2024/001",
+          "typ": "C",
+          "dt": "25-03-2024",
+          "val": 11800,
+          "pos": "29",
+          "rev": "N",
+          "itms": [
+            {
+              "num": 1,
+              "itm_det": {
+                "rt": 18,
+                "txval": 10000,
+                "igst": 1800,
+                "cgst": 0,
+                "sgst": 0,
+                "cess": 0
+              }
+            }
+          ],
+          "itcavl": "Y",
+          "elgblitc": 1800,
+          "rchrg": "N"
+        }
+      ]
+    }
+  ],
+  "cdna": [
+    {
+      "ctin": "33DDDDD9012E3Z1",
+      "trdnm": "Gamma Services Ltd",
+      "nt": [
+        {
+          "ontnum": "CN/2024/000X",
+          "odt": "05-02-2024",
+          "ntnum": "CN/2024/000XA",
+          "typ": "C",
+          "dt": "18-03-2024",
+          "val": 5900,
+          "pos": "29",
+          "rev": "N",
+          "itms": [
+            {
+              "num": 1,
+              "itm_det": {
+                "rt": 18,
+                "txval": 5000,
+                "igst": 900,
+                "cgst": 0,
+                "sgst": 0,
+                "cess": 0
+              }
+            }
+          ],
+          "itcavl": "Y",
+          "elgblitc": 900,
+          "rchrg": "N"
+        }
+      ]
+    }
+  ],
+  "isd": [
+    {
+      "isd": "07EEEEE3456F1Z9",
+      "docdet": [
+        {
+          "dt": "01-03-2024",
+          "docnum": "ISD/2024/003",
+          "doctyp": "ISD",
+          "igst": 5000,
+          "cgst": 0,
+          "sgst": 0,
+          "cess": 0,
+          "elisgst": 5000,
+          "elicgst": 0
+        }
+      ]
+    }
+  ],
+  "impg": [
+    {
+      "port_code": "INMAA1",
+      "ref_date": "08-03-2024",
+      "boe_num": "9876543",
+      "boe_dt": "08-03-2024",
+      "boe_val": 1000000,
+      "txval": 850000,
+      "igst": 153000,
+      "cess": 0
+    }
+  ],
+  "impgsez": [
+    {
+      "ctin": "24FFFFF7890G2Z6",
+      "trdnm": "SEZ Manufacturer Ltd",
+      "boe": [
+        {
+          "boe_num": "1234567",
+          "boe_dt": "15-03-2024",
+          "boe_val": 500000,
+          "txval": 425000,
+          "igst": 76500,
+          "cess": 0
+        }
+      ]
+    }
+  ]
+}
