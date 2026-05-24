@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 9 complete — LLM Router (4 tiers, Redis cooldown, shared across workers), 694 tests passing (2026-05-24)**
-Next: **Phase 10 — All 9 Agents + Prompts + Vector Store**
+Last completed: **Phase 10 complete — All 9 Agents + Prompts + Vector Store, 717 tests passing (2026-05-24)**
+Next: **Phase 11 — LangGraph Graph Wiring**
 Token reset count: **0 of ~30**
 Blockers: None
 
@@ -19,6 +19,7 @@ Blockers: None
 | 2026-05-23 | 0 | Phase 7 | Complete | 615 tests: Matching engine (3-pass, 13 statuses, zero float), fuzzy_matcher, vendor_scorer, rcm_calculator, all 14 PRD scenarios |
 | 2026-05-23 | 0 | Phase 8 | Complete | 666 tests: InputValidator (13 UnsupportedReason sub-cases, <200ms, zero LLM), file_type_sniffer, upload_security (5 checks) |
 | 2026-05-24 | 0 | Phase 9 | Complete | 694 tests: LLMRouter (4 tiers: Pro→Flash→Flash-Lite→Qwen), Redis cooldown shared across workers, AllLLMsExhaustedError |
+| 2026-05-24 | 0 | Phase 10 | Complete | 717 tests: 9 agents (InputValidator, Planner, Extractor, Reconciler, Analyst, Drafter, GracefulFailure, ResultBuilder), 3-layer verification, confidence scoring, 9×3 analyst prompts, 6 drafter prompts, NullVectorStore/PgVectorStore |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
@@ -30,7 +31,7 @@ Blockers: None
 - [x] Phase 7: Matching Engine
 - [x] Phase 8: Security + Upload Validation
 - [x] Phase 9: LLM Router
-- [ ] Phase 10: All 9 Agents + Prompts
+- [x] Phase 10: All 9 Agents + Prompts
 - [ ] Phase 11: LangGraph Graph Wiring
 - [ ] Phase 12: Idempotency
 - [ ] Phase 13: Webhooks
