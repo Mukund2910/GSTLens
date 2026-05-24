@@ -1,7 +1,7 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 13 complete — Webhooks, 807 tests passing (2026-05-24)**
+Last completed: **Phase 10 Addendum complete — LLM Enrichment (vendor_communicator, mismatch_explainer, itc_advisor), 861 tests passing (2026-05-24)**
 Next: **Phase 14 — Audit Log**
 Token reset count: **0 of ~30**
 Blockers: None
@@ -23,6 +23,7 @@ Blockers: None
 | 2026-05-24 | 0 | Phase 11 | Complete | 733 tests: graph.py (build_graph factory, all 8 nodes, 3 conditional edges), runner.py (run_analysis, lazy-init), 16 graph integration tests (compile, validation failure short-circuit, extractor error → graceful_failure, GSTR2B reconcile end-to-end) |
 | 2026-05-24 | 0 | Phase 12 | Complete | 751 tests: idempotency.py (generate_idempotency_key SHA-256, check_idempotency 24h Redis window), 18 tests (3 required scenarios: same-files, deduplication, post-expiry new job) |
 | 2026-05-24 | 0 | Phase 13 | Complete | 807 tests: webhook_delivery.py (sign_webhook HMAC-SHA256, fire_webhook, verify_signature, 5 event types, auto-alert ₹50k threshold, 3-attempt backoff 30/120/300s), routers/webhooks.py (POST/GET/DELETE + tenant isolation), 56 tests (36 unit + 20 integration with live mock HTTP server) |
+| 2026-05-24 | 0 | Phase 10 Addendum | Complete | 861 tests (+54): VendorCommunicator (email+WhatsApp, tone/urgency, Hindi Devanagari validation, fallback), MismatchExplainer (8-value taxonomy, batch LLM, deterministic can_auto_resolve), ITCAdvisor (IGST20/ITC50 Decimal math, hardcoded ITC_DISCLAIMER, PERMANENTLY_BLOCKED/CONTESTABLE codes), ResultBuilderNode (optional VendorCommunicator, failure-safe), state.py/graph.py wired |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
@@ -38,6 +39,7 @@ Blockers: None
 - [x] Phase 11: LangGraph Graph Wiring
 - [x] Phase 12: Idempotency
 - [x] Phase 13: Webhooks
+- [x] Phase 10 Addendum: LLM Enrichment (VendorCommunicator, MismatchExplainer, ITCAdvisor)
 - [ ] Phase 14: Audit Log
 - [ ] Phase 15: CDC + pgvector
 - [ ] Phase 16: Feature Flags + MCPs

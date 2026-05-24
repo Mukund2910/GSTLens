@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel
 
@@ -77,3 +77,4 @@ class MatchResult(BaseModel):
     vendor_name: Optional[str] = None
     action_required: str
     requires_human_confirmation: bool  # Enforced True for PROBABLE_MATCH at model level
+    explanation: Optional[Any] = None  # MismatchExplanation when enriched — avoids circular import

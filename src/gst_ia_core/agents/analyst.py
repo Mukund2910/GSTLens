@@ -1,16 +1,24 @@
 from __future__ import annotations
 
 import json
+import logging
 import random
 import re
 from decimal import Decimal
-from typing import Any
+from typing import Any, Optional, TYPE_CHECKING
 
 from gst_ia_core.llm_router import LLMRouter
+from gst_ia_core.models.invoice import MatchStatus
 from gst_ia_core.models.request import TaskType
 from gst_ia_core.models.response import Confidence, ConfidenceBreakdown
 from gst_ia_core.prompts.analyst_prompts import REVIEWER_PROMPT, get_prompt
 from gst_ia_core.state import GraphState
+
+if TYPE_CHECKING:
+    from gst_ia_core.agents.mismatch_explainer import MismatchExplainer
+    from gst_ia_core.agents.itc_advisor import ITCAdvisor
+
+logger = logging.getLogger(__name__)
 
 
 # ── Layer 1 — Structural Validator (pure Python, <100ms) ─────────────────────
@@ -271,8 +279,15 @@ def run_layer3(
 # ── Analyst node ──────────────────────────────────────────────────────────────
 
 class Analyst:
-    def __init__(self, router: LLMRouter) -> None:
+    def __init__(
+        self,
+        router: LLMRouter,
+        mismatch_explainer: Optional[MismatchExplainer] = None,
+        itc_advisor: Optional[ITCAdvisor] = None,
+    ) -> None:
         self._router = router
+        self._mismatch_explainer = mismatch_explainer
+        self._itc_advisor = itc_advisor
 
     def run(self, state: GraphState) -> dict:
         task: TaskType = state['task']
@@ -341,7 +356,7 @@ class Analyst:
         models_used = dict(state.get('models_used') or {})
         models_used['analyst'] = primary_model
 
-        return {
+        update: dict[str, Any] = {
             'llm_summary': llm_output.get('summary', ''),
             'action_items': llm_output.get('action_items', []),
             'llm_confidence_raw': llm_output.get('confidence_level', 'low'),
@@ -354,6 +369,51 @@ class Analyst:
             'confidence_breakdown': breakdown,
             'models_used': models_used,
         }
+
+        # ── Enrichment pass (failure-safe) ─────────────────────────────────
+        if task in (TaskType.GSTR2B_RECONCILE, TaskType.CASH_FLOW_IMPACT):
+            match_results = list(state.get('match_results') or [])
+            vendor_summaries = {
+                vs.vendor_gstin: vs
+                for vs in (state.get('vendor_summary') or [])
+            }
+
+            # mismatch_explainer: batch-diagnose IN_PR_NOT_2B causes
+            if self._mismatch_explainer:
+                in_pr_not_2b = [
+                    m for m in match_results
+                    if m.match_status == MatchStatus.IN_PR_NOT_2B
+                ]
+                if in_pr_not_2b:
+                    try:
+                        explanations = self._mismatch_explainer.explain_batch(
+                            in_pr_not_2b, vendor_summaries, match_results
+                        )
+                        ex_iter = iter(explanations)
+                        enriched = []
+                        for m in match_results:
+                            if m.match_status == MatchStatus.IN_PR_NOT_2B:
+                                exp = next(ex_iter, None)
+                                enriched.append(m.model_copy(update={'explanation': exp}))
+                            else:
+                                enriched.append(m)
+                        update['match_results'] = enriched
+                        match_results = enriched
+                    except Exception as exc:
+                        logger.warning('mismatch_explainer enrichment failed: %s', exc)
+
+            # itc_advisor: batch-explain ITC_BLOCKED / PARTIAL_ITC invoices
+            if self._itc_advisor and task == TaskType.GSTR2B_RECONCILE:
+                try:
+                    gstr2b_records = list(state.get('gstr2b_records') or [])
+                    itc_block_summary = self._itc_advisor.explain_from_match_results(
+                        match_results, gstr2b_records
+                    )
+                    update['itc_block_summary'] = itc_block_summary
+                except Exception as exc:
+                    logger.warning('itc_advisor enrichment failed: %s', exc)
+
+        return update
 
     def _invoke_with_repair(
         self,

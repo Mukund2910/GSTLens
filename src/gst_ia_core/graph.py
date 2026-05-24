@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Optional, Union
+
 from langgraph.graph import END, START, StateGraph
 
 from gst_ia_core.agents.analyst import Analyst
@@ -9,7 +11,7 @@ from gst_ia_core.agents.graceful_failure import run_graceful_failure
 from gst_ia_core.agents.input_validator_node import run_input_validator
 from gst_ia_core.agents.planner import run_planner
 from gst_ia_core.agents.reconciler import run_reconciler
-from gst_ia_core.agents.result_builder import run_result_builder
+from gst_ia_core.agents.result_builder import ResultBuilderNode, run_result_builder
 from gst_ia_core.models.request import TaskType
 from gst_ia_core.state import GraphState
 
@@ -30,6 +32,7 @@ def build_graph(
     extractor: Extractor,
     drafter: Drafter,
     analyst: Analyst,
+    result_builder_node: Optional[ResultBuilderNode] = None,
 ):
     """Build and compile the LangGraph analysis pipeline.
 
@@ -40,13 +43,15 @@ def build_graph(
     """
     builder: StateGraph = StateGraph(GraphState)
 
+    result_builder_fn = result_builder_node.run if result_builder_node else run_result_builder
+
     builder.add_node('input_validator', run_input_validator)
     builder.add_node('planner', run_planner)
     builder.add_node('extractor', extractor.run)
     builder.add_node('reconciler', run_reconciler)
     builder.add_node('drafter', drafter.run)
     builder.add_node('analyst', analyst.run)
-    builder.add_node('result_builder', run_result_builder)
+    builder.add_node('result_builder', result_builder_fn)
     builder.add_node('graceful_failure', run_graceful_failure)
 
     builder.add_edge(START, 'input_validator')

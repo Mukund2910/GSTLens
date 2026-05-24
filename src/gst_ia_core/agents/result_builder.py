@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 import time
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Optional, TYPE_CHECKING
 
-from gst_ia_core.models.invoice import MatchResult
+from gst_ia_core.models.invoice import MatchResult, MatchStatus
 from gst_ia_core.models.request import TaskType
 from gst_ia_core.models.response import (
     AnalysisResult,
@@ -24,6 +26,11 @@ from gst_ia_core.models.task_results import (
     VendorRiskResult,
 )
 from gst_ia_core.state import GraphState
+
+if TYPE_CHECKING:
+    from gst_ia_core.agents.vendor_communicator import VendorCommunicator
+
+logger = logging.getLogger(__name__)
 
 
 def _build_task_result(state: GraphState):  # noqa: ANN201
@@ -50,6 +57,8 @@ def _build_task_result(state: GraphState):  # noqa: ANN201
             rcm_liability_inr=state.get('rcm_liability_inr', Decimal('0')),
             vendor_summary=state.get('vendor_summary', []),
             parsing_warnings=warnings,
+            vendor_messages=state.get('vendor_messages', []),
+            itc_block_summary=state.get('itc_block_summary', []),
         )
 
     if task == TaskType.VENDOR_RISK_SCORE:
@@ -141,8 +150,50 @@ def _build_task_result(state: GraphState):  # noqa: ANN201
     raise ValueError(f'Unknown task type: {task}')
 
 
-def run_result_builder(state: GraphState) -> dict:
-    """Final node: assemble AnalysisResult with injected disclaimer. Never LLM-written."""
+class ResultBuilderNode:
+    """Stateful result builder that can generate vendor messages before assembling the result."""
+
+    def __init__(self, communicator: Optional[VendorCommunicator] = None) -> None:
+        self._communicator = communicator
+
+    def run(self, state: GraphState) -> dict:
+        if self._communicator and state.get('task') in (
+            TaskType.GSTR2B_RECONCILE, TaskType.CASH_FLOW_IMPACT
+        ):
+            vendor_messages = self._generate_vendor_messages(state)
+            # Merge vendor_messages into a shallow state copy so _build_task_result sees them
+            state = dict(state)  # type: ignore[assignment]
+            state['vendor_messages'] = vendor_messages  # type: ignore[index]
+        return _run_result_builder_impl(state)
+
+    def _generate_vendor_messages(self, state: GraphState) -> list:
+        from gst_ia_core.models.enrichment import VendorMessage
+        match_results: list[MatchResult] = list(state.get('match_results') or [])
+        vendor_summary_list = list(state.get('vendor_summary') or [])
+        vendor_index = {vs.vendor_gstin: vs for vs in vendor_summary_list}
+
+        messages: list[VendorMessage] = []
+        for m in match_results:
+            if m.match_status != MatchStatus.IN_PR_NOT_2B:
+                continue
+            gstin = m.pr_ref.vendor_gstin if m.pr_ref else ''
+            vendor_summary = vendor_index.get(gstin)
+            try:
+                msg = self._communicator.generate_message(  # type: ignore[union-attr]
+                    mismatch=m,
+                    vendor_summary=vendor_summary,
+                    deadline_days=10,
+                    language='hi',
+                )
+                if msg is not None:
+                    messages.append(msg)
+            except Exception as exc:
+                logger.warning('vendor_communicator failed for %s: %s', gstin, exc)
+        return messages
+
+
+def _run_result_builder_impl(state: GraphState) -> dict:
+    """Core result assembly logic shared by run_result_builder and ResultBuilderNode."""
     # Fast path: validation rejected the request — return the pre-built refusal directly
     if not state.get('validation_passed', True):
         refusal = state.get('refusal_result')
@@ -205,3 +256,8 @@ def run_result_builder(state: GraphState) -> dict:
         low_confidence_warning=low_confidence_warning,
     )
     return {'final_result': result}
+
+
+def run_result_builder(state: GraphState) -> dict:
+    """Final node (no enrichment): assemble AnalysisResult with injected disclaimer."""
+    return _run_result_builder_impl(state)

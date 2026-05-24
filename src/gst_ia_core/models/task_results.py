@@ -6,6 +6,7 @@ from typing import Annotated, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
+from gst_ia_core.models.enrichment import ITCBlockSummaryItem, VendorMessage
 from gst_ia_core.models.invoice import MatchResult
 from gst_ia_core.models.notice import NoticeRecord
 from gst_ia_core.models.vendor import RiskTier, VendorRiskScore, VendorSummary
@@ -71,6 +72,8 @@ class ReconcileResult(BaseModel):
     rcm_liability_inr: Decimal
     vendor_summary: list[VendorSummary]
     parsing_warnings: list[str]
+    vendor_messages: list[VendorMessage] = []
+    itc_block_summary: list[ITCBlockSummaryItem] = []
 
 
 class VendorRiskResult(BaseModel):

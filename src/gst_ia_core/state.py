@@ -4,6 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional, TypedDict
 
+from gst_ia_core.models.enrichment import ITCBlockSummaryItem
 from gst_ia_core.models.invoice import MatchResult
 from gst_ia_core.models.notice import NoticeRecord
 from gst_ia_core.models.request import TaskType
@@ -86,6 +87,9 @@ class GraphState(TypedDict, total=False):
     data_presence_issues: list[str]
     confidence_level: Confidence
     confidence_breakdown: ConfidenceBreakdown
+
+    # ── After Analyst enrichment pass ────────────────────────────────────────
+    itc_block_summary: list[ITCBlockSummaryItem]
 
     # ── After BuildResult node ────────────────────────────────────────────────
     final_result: Optional[AnalysisResult]
