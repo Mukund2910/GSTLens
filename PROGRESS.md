@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 11 complete — LangGraph Graph Wiring, 733 tests passing (2026-05-24)**
-Next: **Phase 12 — Idempotency**
+Last completed: **Phase 12 complete — Idempotency, 751 tests passing (2026-05-24)**
+Next: **Phase 13 — Webhooks**
 Token reset count: **0 of ~30**
 Blockers: None
 
@@ -21,6 +21,7 @@ Blockers: None
 | 2026-05-24 | 0 | Phase 9 | Complete | 694 tests: LLMRouter (4 tiers: Pro→Flash→Flash-Lite→Qwen), Redis cooldown shared across workers, AllLLMsExhaustedError |
 | 2026-05-24 | 0 | Phase 10 | Complete | 717 tests: 9 agents (InputValidator, Planner, Extractor, Reconciler, Analyst, Drafter, GracefulFailure, ResultBuilder), 3-layer verification, confidence scoring, 9×3 analyst prompts, 6 drafter prompts, NullVectorStore/PgVectorStore |
 | 2026-05-24 | 0 | Phase 11 | Complete | 733 tests: graph.py (build_graph factory, all 8 nodes, 3 conditional edges), runner.py (run_analysis, lazy-init), 16 graph integration tests (compile, validation failure short-circuit, extractor error → graceful_failure, GSTR2B reconcile end-to-end) |
+| 2026-05-24 | 0 | Phase 12 | Complete | 751 tests: idempotency.py (generate_idempotency_key SHA-256, check_idempotency 24h Redis window), 18 tests (3 required scenarios: same-files, deduplication, post-expiry new job) |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
@@ -34,7 +35,7 @@ Blockers: None
 - [x] Phase 9: LLM Router
 - [x] Phase 10: All 9 Agents + Prompts
 - [x] Phase 11: LangGraph Graph Wiring
-- [ ] Phase 12: Idempotency
+- [x] Phase 12: Idempotency
 - [ ] Phase 13: Webhooks
 - [ ] Phase 14: Audit Log
 - [ ] Phase 15: CDC + pgvector
