@@ -143,6 +143,12 @@ def _build_task_result(state: GraphState):  # noqa: ANN201
 
 def run_result_builder(state: GraphState) -> dict:
     """Final node: assemble AnalysisResult with injected disclaimer. Never LLM-written."""
+    # Fast path: validation rejected the request — return the pre-built refusal directly
+    if not state.get('validation_passed', True):
+        refusal = state.get('refusal_result')
+        if refusal is not None:
+            return {'final_result': refusal}
+
     now = datetime.now(timezone.utc)
     started_ms = state.get('started_at_ms', time.perf_counter())
     duration_ms = int((time.perf_counter() - started_ms) * 1000)
