@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 12 complete — Idempotency, 751 tests passing (2026-05-24)**
-Next: **Phase 13 — Webhooks**
+Last completed: **Phase 13 complete — Webhooks, 807 tests passing (2026-05-24)**
+Next: **Phase 14 — Audit Log**
 Token reset count: **0 of ~30**
 Blockers: None
 
@@ -22,6 +22,7 @@ Blockers: None
 | 2026-05-24 | 0 | Phase 10 | Complete | 717 tests: 9 agents (InputValidator, Planner, Extractor, Reconciler, Analyst, Drafter, GracefulFailure, ResultBuilder), 3-layer verification, confidence scoring, 9×3 analyst prompts, 6 drafter prompts, NullVectorStore/PgVectorStore |
 | 2026-05-24 | 0 | Phase 11 | Complete | 733 tests: graph.py (build_graph factory, all 8 nodes, 3 conditional edges), runner.py (run_analysis, lazy-init), 16 graph integration tests (compile, validation failure short-circuit, extractor error → graceful_failure, GSTR2B reconcile end-to-end) |
 | 2026-05-24 | 0 | Phase 12 | Complete | 751 tests: idempotency.py (generate_idempotency_key SHA-256, check_idempotency 24h Redis window), 18 tests (3 required scenarios: same-files, deduplication, post-expiry new job) |
+| 2026-05-24 | 0 | Phase 13 | Complete | 807 tests: webhook_delivery.py (sign_webhook HMAC-SHA256, fire_webhook, verify_signature, 5 event types, auto-alert ₹50k threshold, 3-attempt backoff 30/120/300s), routers/webhooks.py (POST/GET/DELETE + tenant isolation), 56 tests (36 unit + 20 integration with live mock HTTP server) |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
@@ -36,7 +37,7 @@ Blockers: None
 - [x] Phase 10: All 9 Agents + Prompts
 - [x] Phase 11: LangGraph Graph Wiring
 - [x] Phase 12: Idempotency
-- [ ] Phase 13: Webhooks
+- [x] Phase 13: Webhooks
 - [ ] Phase 14: Audit Log
 - [ ] Phase 15: CDC + pgvector
 - [ ] Phase 16: Feature Flags + MCPs
