@@ -1,0 +1,81 @@
+"""GST-IA FastAPI application entry-point.
+
+All routers are mounted here. The graph is compiled at startup (once per process).
+
+Endpoints summary:
+  GET  /health              — liveness probe
+  GET  /metrics             — Prometheus metrics (Phase 20)
+  POST /tenants             — create tenant
+  GET  /tenants/{id}        — get tenant
+  POST /tenants/{id}/keys   — generate API key
+  POST /uploads             — upload file
+  POST /jobs                — submit analysis job
+  GET  /jobs/{id}           — poll job status
+  POST /webhooks            — register webhook endpoint
+  GET  /webhooks            — list webhooks
+  DELETE /webhooks/{id}     — deregister webhook
+  GET  /audit/export        — NDJSON audit log export
+"""
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from gst_ia_api.routers import audit, webhooks
+from gst_ia_api.routers.jobs import router as jobs_router
+from gst_ia_api.routers.tenants import router as tenants_router
+from gst_ia_api.routers.uploads import router as uploads_router
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """Pre-compile the LangGraph pipeline so the first request is fast."""
+    try:
+        from gst_ia_core.graph import build_graph
+        build_graph()
+        logger.info('main: LangGraph pipeline compiled successfully')
+    except Exception as exc:
+        logger.warning('main: graph pre-compilation failed (non-fatal): %s', exc)
+    yield
+
+
+app = FastAPI(
+    title='GST-IA API',
+    description='Automated Indian GST reconciliation and compliance intelligence.',
+    version='1.0.0',
+    docs_url='/docs',
+    redoc_url='/redoc',
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=['*'],
+    allow_methods=['*'],
+    allow_headers=['*'],
+)
+
+# ── Routers ────────────────────────────────────────────────────────────────────
+
+app.include_router(tenants_router)
+app.include_router(uploads_router)
+app.include_router(jobs_router)
+app.include_router(webhooks.router)
+app.include_router(audit.router)
+
+
+# ── Health ─────────────────────────────────────────────────────────────────────
+
+@app.get('/health', tags=['ops'])
+def health() -> dict:
+    """Kubernetes / Docker liveness probe."""
+    return {'status': 'ok', 'service': 'gst-ia-api'}
+
+
+# ── Startup ────────────────────────────────────────────────────────────────────
+
