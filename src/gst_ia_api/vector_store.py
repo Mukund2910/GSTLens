@@ -13,6 +13,8 @@ class VectorStore(Protocol):
         notice_type: str,
         embedding: list[float],
         metadata: dict,
+        *,
+        outcome: str = 'pending',
     ) -> None: ...
 
     def find_similar_notices(
@@ -21,7 +23,9 @@ class VectorStore(Protocol):
         notice_type: str,
         top_k: int = 3,
         min_similarity: float = 0.8,
-    ) -> list[dict]: ...
+    ) -> list[dict]:
+        """Return the top-k similar notices with outcome='accepted' only."""
+        ...
 
 
 # ── Null implementation (used in tests and when vector DB unavailable) ────────
@@ -35,6 +39,8 @@ class NullVectorStore:
         notice_type: str,
         embedding: list[float],
         metadata: dict,
+        *,
+        outcome: str = 'pending',
     ) -> None:
         pass
 
@@ -53,17 +59,21 @@ class NullVectorStore:
 class PgVectorStore:
     """Synchronous wrapper around a psycopg2 connection for pgvector operations.
 
-    Table schema (created by migration):
+    Table schema (created by infra/pgvector/setup.sql — simplified form used here):
         CREATE TABLE notice_embeddings (
             id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-            notice_id   TEXT NOT NULL,
+            notice_id   TEXT UNIQUE NOT NULL,
             notice_type TEXT NOT NULL,
             embedding   vector(768) NOT NULL,
             metadata    JSONB NOT NULL DEFAULT '{}',
+            outcome     TEXT NOT NULL DEFAULT 'pending',
             created_at  TIMESTAMPTZ DEFAULT now()
         );
-        CREATE INDEX ON notice_embeddings
+        CREATE INDEX idx_notice_emb ON notice_embeddings
             USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+
+    find_similar_notices() filters outcome = 'accepted' — only proven
+    responses are used as few-shot examples in the Drafter prompt.
     """
 
     def __init__(self, connection: Any) -> None:
@@ -75,19 +85,23 @@ class PgVectorStore:
         notice_type: str,
         embedding: list[float],
         metadata: dict,
+        *,
+        outcome: str = 'pending',
     ) -> None:
         import json as _json
         vec = '[' + ','.join(str(x) for x in embedding) + ']'
         with self._conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO notice_embeddings (notice_id, notice_type, embedding, metadata)
-                VALUES (%s, %s, %s::vector, %s)
+                INSERT INTO notice_embeddings
+                    (notice_id, notice_type, embedding, metadata, outcome)
+                VALUES (%s, %s, %s::vector, %s, %s)
                 ON CONFLICT (notice_id) DO UPDATE
-                  SET embedding = EXCLUDED.embedding,
-                      metadata  = EXCLUDED.metadata
+                  SET embedding   = EXCLUDED.embedding,
+                      metadata    = EXCLUDED.metadata,
+                      outcome     = EXCLUDED.outcome
                 """,
-                (notice_id, notice_type, vec, _json.dumps(metadata)),
+                (notice_id, notice_type, vec, _json.dumps(metadata), outcome),
             )
         self._conn.commit()
 
@@ -98,6 +112,11 @@ class PgVectorStore:
         top_k: int = 3,
         min_similarity: float = 0.8,
     ) -> list[dict]:
+        """Return top-k similar notices that were accepted (outcome = 'accepted').
+
+        Only accepted drafts are returned so the Drafter prompt is seeded with
+        proven responses, not rejected or pending ones.
+        """
         import json as _json
         vec = '[' + ','.join(str(x) for x in embedding) + ']'
         with self._conn.cursor() as cur:
@@ -107,6 +126,7 @@ class PgVectorStore:
                        1 - (embedding <=> %s::vector) AS similarity
                 FROM notice_embeddings
                 WHERE notice_type = %s
+                  AND outcome = 'accepted'
                   AND 1 - (embedding <=> %s::vector) >= %s
                 ORDER BY embedding <=> %s::vector
                 LIMIT %s

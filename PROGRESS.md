@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 14 complete — Audit Log (15 event types, immutable SQL, NDJSON export), 912 tests passing (2026-05-25)**
-Next: **Phase 15 — CDC + pgvector**
+Last completed: **Phase 15 complete — CDC trigger + pgvector notice embeddings, 964 tests passing (2026-05-25)**
+Next: **Phase 16 — Feature Flags + MCPs**
 Token reset count: **0 of ~30**
 Blockers: None
 
@@ -25,6 +25,7 @@ Blockers: None
 | 2026-05-24 | 0 | Phase 13 | Complete | 807 tests: webhook_delivery.py (sign_webhook HMAC-SHA256, fire_webhook, verify_signature, 5 event types, auto-alert ₹50k threshold, 3-attempt backoff 30/120/300s), routers/webhooks.py (POST/GET/DELETE + tenant isolation), 56 tests (36 unit + 20 integration with live mock HTTP server) |
 | 2026-05-24 | 0 | Phase 10 Addendum | Complete | 861 tests (+54): VendorCommunicator (email+WhatsApp, tone/urgency, Hindi Devanagari validation, fallback), MismatchExplainer (8-value taxonomy, batch LLM, deterministic can_auto_resolve), ITCAdvisor (IGST20/ITC50 Decimal math, hardcoded ITC_DISCLAIMER, PERMANENTLY_BLOCKED/CONTESTABLE codes), ResultBuilderNode (optional VendorCommunicator, failure-safe), state.py/graph.py wired |
 | 2026-05-25 | 0 | Phase 14 | Complete | 912 tests (+51): audit_logger.py (log_event, 15 event type constants, in-memory store, tenant isolation, date range filter), routers/audit.py (GET /audit/export NDJSON streaming, X-Total-Events header), infra/postgres/init.sql (audit_events table, no_update_audit + no_delete_audit rules, monthly partitions 2024-2026, 3 indexes) |
+| 2026-05-25 | 0 | Phase 15 | Complete | 964 tests (+52): infra/pgvector/setup.sql (vector ext, vendor_history, vendor_risk_scores, CDC trigger update_vendor_risk_score with HIGH/MEDIUM/LOW CASE WHEN, vendor_risk_cdc trigger, notice_embeddings vector(768) + ivfflat lists=100), cdc_vendor_risk.py (compute_risk_tier, tier_changed, should_fire_risk_change_webhook), vector_store.py updated (outcome='accepted' filter in find_similar_notices, outcome param in upsert) |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
@@ -42,7 +43,7 @@ Blockers: None
 - [x] Phase 13: Webhooks
 - [x] Phase 10 Addendum: LLM Enrichment (VendorCommunicator, MismatchExplainer, ITCAdvisor)
 - [x] Phase 14: Audit Log
-- [ ] Phase 15: CDC + pgvector
+- [x] Phase 15: CDC + pgvector
 - [ ] Phase 16: Feature Flags + MCPs
 - [ ] Phase 17: Background Jobs
 - [ ] Phase 18: FastAPI + Celery + Docker
