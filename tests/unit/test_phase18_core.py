@@ -302,8 +302,14 @@ def test_replica_queries_contains_client_dashboard():
 # ── main.py / FastAPI app ──────────────────────────────────────────────────────
 
 from gst_ia_api.main import app
+from gst_ia_api.auth import create_access_token as _make_token
 
-_client = TestClient(app, raise_server_exceptions=False)
+_TEST_TENANT   = 'aaaaaaaa-1111-1111-1111-000000000001'
+_TEST_SECRET   = 'dev_secret_change_in_production'
+_TEST_TOKEN    = _make_token(_TEST_TENANT, secret_key=_TEST_SECRET)
+_AUTH_HEADERS  = {'Authorization': f'Bearer {_TEST_TOKEN}'}
+
+_client = TestClient(app, raise_server_exceptions=False, headers=_AUTH_HEADERS)
 
 
 def test_app_is_fastapi():

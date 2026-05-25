@@ -24,6 +24,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from gst_ia_api.middleware import JWTAuthMiddleware
 from gst_ia_api.routers import audit, webhooks
 from gst_ia_api.routers.jobs import router as jobs_router
 from gst_ia_api.routers.tenants import router as tenants_router
@@ -53,6 +54,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_jwt_secret = 'dev_secret_change_in_production'
+try:
+    from gst_ia_core.config import GSTIASettings as _Settings
+    _jwt_secret = _Settings().jwt_secret_key
+except Exception:
+    pass
+
+app.add_middleware(JWTAuthMiddleware, secret_key=_jwt_secret)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=['*'],

@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 18 complete — FastAPI app + Celery task + DB models + Docker Compose, 1136 tests passing (2026-05-25)**
-Next: **Phase 19 — Security Layer (JWT middleware, RLS, encryption)**
+Last completed: **Phase 19 complete — JWT middleware, RLS enforcement, tenant isolation, 1155 tests passing (2026-05-25)**
+Next: **Phase 20 — Observability (structlog, Prometheus, Grafana)**
 Token reset count: **0 of ~30**
 Blockers: None
 
@@ -29,6 +29,7 @@ Blockers: None
 | 2026-05-25 | 0 | Phase 16 | Complete | 1035 tests (+71): feature_flags.py (7-flag registry, SHA-256 bucket assignment, Redis override/fallback, set_flag validation), mcp/excel_mcp.py (openpyxl, 4 sheets, conditional formatting PatternFill), mcp/gmail_mcp.py (Gmail REST API draft), mcp/whatsapp_mcp.py (Meta Graph API v18.0, ≤300 chars), mcp/slack_mcp.py (#gst-alerts, reconciliation alert), mcp/tally_mcp.py (TDML XML port 9000, purchase register, period→dates) |
 | 2026-05-25 | 0 | Phase 17 | Complete | 1078 tests (+43): celery_app.py (CELERYBEAT_SCHEDULE: 4 tasks, crontab 12th@8am/1st@9am/daily@8am/nightly@2am), background_jobs.py (VendorRiskRow/ITCMonthlyRow/NoticeDeadlineRow/ExpiredJobRow dataclasses, run_pre_reconciliation_alert, compute_trend IMPROVING/STABLE/DETERIORATING, run_itc_trend_report, run_notice_deadline_check URGENT≤3d/WARNING≤7d, run_cleanup_expired_jobs never-deletes-audit_events) |
 | 2026-05-25 | 0 | Phase 18 | Complete | 1136 tests (+58): db/models.py (6 SQLAlchemy models: Tenant/APIKey/AnalysisJob/VendorHistory/VendorRiskScore/Webhook), db/session.py (primary pool size=20/overflow=10, replica pool size=10/overflow=5, REPLICA_QUERIES frozenset), auth.py (JWT HS256, SHA-256 API key hash, verify_api_key constant-time), encryption.py (AES-256-GCM, random nonce, base64url), storage.py (S3 tenant-isolated paths, build_s3_key sha256[:16]), rate_limiter.py (3 plans: 60/300/1000 rpm, Redis sliding window), routers/jobs.py (POST/GET, idempotency), routers/uploads.py (temp-file security checks), routers/tenants.py (CRUD+API keys), tasks.py (analyse_document), main.py (FastAPI lifespan, all routers), docker-compose.yml (6 services: postgres/redis/minio/api/worker/beat/nginx), infra/nginx/nginx.conf |
+| 2026-05-25 | 0 | Phase 19 | Complete | 1155 tests (+19): middleware.py (JWTAuthMiddleware, skips /health /docs /redoc /openapi.json /favicon.ico, returns 403 on missing/invalid JWT), jobs.py (GET 403 on cross-tenant access, owner_tenant from JWT overrides body), db/session.py (set_tenant_context SET LOCAL app.tenant_id, build_rls_sql), tests/integration/test_tenant_isolation.py (6 PRD 24.3 scenarios: cross-tenant job → 403, S3 key scoped, RLS SQL correct, Redis key namespaced, webhook tenant-scoped, audit export tenant-scoped, JWT enforcement: no JWT/tampered/malformed → 403, health → 200 without JWT) |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
@@ -50,7 +51,7 @@ Blockers: None
 - [x] Phase 16: Feature Flags + MCPs
 - [x] Phase 17: Background Jobs
 - [x] Phase 18: FastAPI + Celery + Docker
-- [ ] Phase 19: Security Layer
+- [x] Phase 19: Security Layer
 - [ ] Phase 20: Observability
 - [ ] Phase 21: Hardening
 

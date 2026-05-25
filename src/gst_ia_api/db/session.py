@@ -93,3 +93,26 @@ async def get_write_session() -> AsyncIterator[AsyncSession]:
     """Always yield a primary (write) session."""
     async with _write()() as session:
         yield session
+
+
+async def set_tenant_context(session: AsyncSession, tenant_id: str) -> None:
+    """Set the PostgreSQL session variable for RLS enforcement.
+
+    Must be called inside a transaction before any DML or SELECT on RLS-protected
+    tables. The SET LOCAL ensures the variable is scoped to the current transaction.
+
+    Tables with RLS enabled (PRD Section 16.1):
+      analysis_jobs, vendor_history, vendor_risk_scores, notice_embeddings, audit_events
+
+    Policy: tenant_id = current_setting('app.tenant_id')::uuid
+    """
+    from sqlalchemy import text as sa_text
+    await session.execute(sa_text(f"SET LOCAL app.tenant_id = '{tenant_id}'"))
+
+
+def build_rls_sql(tenant_id: str) -> str:
+    """Return the SQL statement that sets the RLS tenant context.
+
+    Exposed for unit-testing without a live DB connection.
+    """
+    return f"SET LOCAL app.tenant_id = '{tenant_id}'"
