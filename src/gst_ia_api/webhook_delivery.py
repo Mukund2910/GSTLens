@@ -9,6 +9,8 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Optional
 
+from gst_ia_api.metrics import webhook_deliveries_total
+
 logger = logging.getLogger(__name__)
 
 # ── Event types ───────────────────────────────────────────────────────────────
@@ -82,7 +84,9 @@ def fire_webhook(
             'Webhook delivery failed: event=%s url=%s status=%s',
             event, url, response.status_code,
         )
+        webhook_deliveries_total.labels(event_type=str(event), status='failed').inc()
         return False
+    webhook_deliveries_total.labels(event_type=str(event), status='delivered').inc()
     return True
 
 

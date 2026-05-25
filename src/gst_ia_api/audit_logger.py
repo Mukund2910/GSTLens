@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from gst_ia_core.models.audit import AUDIT_EVENT_TYPES, AuditEvent
+from gst_ia_api.metrics import audit_events_written_total
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,7 @@ class AuditLogger:
             'created_at': now,
         }
         self._store.append(record)
+        audit_events_written_total.labels(event_type=event_type).inc()
         logger.debug('audit: %s tenant=%s', event_type, tenant_id)
         return AuditEvent(**record)
 

@@ -14,6 +14,8 @@ import json
 import logging
 from typing import Any, Optional
 
+from gst_ia_api.metrics import feature_flag_evaluations_total
+
 logger = logging.getLogger(__name__)
 
 # ── Flag registry (source of truth for defaults) ──────────────────────────────
@@ -112,23 +114,29 @@ def feature_enabled(
     config = _get_flag_config(flag, redis_client=redis_client)
     if config is None:
         logger.debug('feature_flags: unknown flag %r — returning False', flag)
+        feature_flag_evaluations_total.labels(flag=flag, result='false').inc()
         return False
 
     # Explicit tenant allow-list bypasses the bucket
     enabled_tenants: list[str] = config.get('enabled_tenants', [])
     if tenant_id in enabled_tenants:
+        feature_flag_evaluations_total.labels(flag=flag, result='true').inc()
         return True
 
     enabled_pct = int(config.get('enabled_pct', 0))
 
     # Fast-path: 0 % → never, 100 % → always (avoids hashing)
     if enabled_pct <= 0:
+        feature_flag_evaluations_total.labels(flag=flag, result='false').inc()
         return False
     if enabled_pct >= 100:
+        feature_flag_evaluations_total.labels(flag=flag, result='true').inc()
         return True
 
     bucket = compute_bucket(flag, tenant_id)
-    return bucket < enabled_pct
+    result = bucket < enabled_pct
+    feature_flag_evaluations_total.labels(flag=flag, result=str(result).lower()).inc()
+    return result
 
 
 def set_flag(

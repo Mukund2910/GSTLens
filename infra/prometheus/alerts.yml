@@ -1,0 +1,98 @@
+groups:
+  - name: gst_ia_critical
+    rules:
+
+      # PRD Section 20.3 — Job failure rate high
+      - alert: JobFailureRateHigh
+        expr: |
+          rate(gst_ia_jobs_total{status="failed"}[10m])
+          /
+          (rate(gst_ia_jobs_total[10m]) + 1e-9)
+          > 0.05
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GST-IA job failure rate exceeds 5%"
+          description: "Failure rate is {{ $value | humanizePercentage }} over the last 10 minutes."
+
+      # PRD Section 20.3 — All LLMs exhausted
+      - alert: AllLLMsExhausted
+        expr: increase(gst_ia_llm_calls_total{fell_back="true"}[1m]) > 0
+              unless ignoring(fell_back) gst_ia_llm_calls_total{fell_back="false"} > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "All LLM tiers exhausted"
+          description: "ALL_LLMS_EXHAUSTED error detected — every model tier is on cooldown."
+
+      # PRD Section 20.3 — Tenant isolation violation (security incident)
+      - alert: TenantIsolationViolation
+        expr: increase(gst_ia_audit_events_written_total{event_type="tenant_isolation.violation"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Tenant isolation violation detected"
+          description: "A cross-tenant data access attempt was recorded in the audit log."
+
+  - name: gst_ia_warnings
+    rules:
+
+      # PRD Section 20.3 — Queue depth high
+      - alert: QueueDepthHigh
+        expr: gst_ia_queue_depth > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GST-IA job queue depth is high"
+          description: "Queue depth is {{ $value }} (threshold: 50). Workers may be overloaded."
+
+      # PRD Section 20.3 — Webhook failure rate > 10% over 1 hour
+      - alert: WebhookFailureRateHigh
+        expr: |
+          rate(gst_ia_webhook_deliveries_total{status="failed"}[1h])
+          /
+          (rate(gst_ia_webhook_deliveries_total[1h]) + 1e-9)
+          > 0.10
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Webhook failure rate exceeds 10%"
+          description: "Webhook failure rate is {{ $value | humanizePercentage }} over the last hour."
+
+      # PRD Section 20.3 — CDC trigger lag > 30s
+      # Approximated: CDC counter should advance at least once per 30s
+      # In production, replace with a dedicated lag gauge from the CDC worker.
+      - alert: CDCTriggerLag
+        expr: rate(gst_ia_cdc_triggers_total[30s]) == 0
+              and on() gst_ia_queue_depth > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "CDC trigger appears stalled (lag > 30s)"
+          description: "No CDC triggers have fired in 30 seconds while jobs are queued."
+
+      # PRD Section 20.3 — Worker memory high (> 280MB)
+      - alert: WorkerMemoryHigh
+        expr: gst_ia_worker_memory_bytes > 293601280
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Celery worker memory exceeds 280MB"
+          description: "Worker RSS is {{ $value | humanize1024 }}B. Risk of OOM eviction."
+
+      # PRD Section 20.3 — P95 job duration > 60s for 15 minutes
+      - alert: JobDurationP95High
+        expr: histogram_quantile(0.95, rate(gst_ia_job_duration_seconds_bucket[15m])) > 60
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P95 job duration exceeds 60 seconds"
+          description: "P95 is {{ $value | humanizeDuration }}. SLA breach risk."

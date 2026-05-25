@@ -21,15 +21,18 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from gst_ia_api.logging_config import configure_logging
 from gst_ia_api.middleware import JWTAuthMiddleware
 from gst_ia_api.routers import audit, webhooks
 from gst_ia_api.routers.jobs import router as jobs_router
 from gst_ia_api.routers.tenants import router as tenants_router
 from gst_ia_api.routers.uploads import router as uploads_router
 
+configure_logging()
 logger = logging.getLogger(__name__)
 
 
@@ -84,6 +87,14 @@ app.include_router(audit.router)
 def health() -> dict:
     """Kubernetes / Docker liveness probe."""
     return {'status': 'ok', 'service': 'gst-ia-api'}
+
+
+# ── Metrics ────────────────────────────────────────────────────────────────────
+
+@app.get('/metrics', tags=['ops'])
+def metrics() -> Response:
+    """Prometheus metrics scrape endpoint (all 11 metrics from PRD Section 20.2)."""
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 # ── Startup ────────────────────────────────────────────────────────────────────

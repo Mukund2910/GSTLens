@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Optional, Protocol, runtime_checkable
 
+from gst_ia_api.metrics import vector_queries_total
+
 
 # ── Protocol: the vector store interface (concrete impl uses asyncpg + pgvector) ─
 
@@ -134,6 +136,7 @@ class PgVectorStore:
                 (vec, notice_type, vec, min_similarity, vec, top_k),
             )
             rows = cur.fetchall()
+        vector_queries_total.labels(notice_type=notice_type).inc()
         return [
             {'notice_id': r[0], 'metadata': r[1], 'similarity': float(r[2])}
             for r in rows

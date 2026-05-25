@@ -10,6 +10,8 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Optional
 
+from gst_ia_api.metrics import cdc_triggers_total
+
 
 # ── Risk tier constants ───────────────────────────────────────────────────────
 
@@ -57,5 +59,7 @@ def should_fire_risk_change_webhook(old_tier: Optional[str], new_tier: str) -> b
     """Return True when a tier change warrants a vendor.risk_changed webhook.
 
     Only fires when the tier actually moves — same tier → same tier never alerts.
+    Also increments the CDC trigger counter for every evaluation.
     """
+    cdc_triggers_total.inc()
     return tier_changed(old_tier, new_tier)

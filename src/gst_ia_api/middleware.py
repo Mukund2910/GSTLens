@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 _SKIP_PREFIXES = (
     '/health',
+    '/metrics',
     '/docs',
     '/redoc',
     '/openapi.json',

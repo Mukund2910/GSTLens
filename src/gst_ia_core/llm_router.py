@@ -3,7 +3,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Optional, Protocol, runtime_checkable
 
+from prometheus_client import Counter
+
 from gst_ia_core.models.request import ErrorCode
+
+llm_calls_total = Counter(
+    'gst_ia_llm_calls_total',
+    'Total LLM invocations',
+    ['model', 'node', 'fell_back'],
+)
 
 # ── Model tiers in priority order ─────────────────────────────────────────────
 
@@ -85,6 +93,7 @@ class LLMRouter:
         messages: list[dict],
         *,
         model: Optional[str] = None,
+        node: str = 'unknown',
         **kwargs: Any,
     ) -> Any:
         """Try tiers in order, skipping cooled-down ones.
@@ -94,11 +103,15 @@ class LLMRouter:
         available model.
         """
         order = self._build_order(model)
+        first_available = order[0]
         for m in order:
             if self.is_cooling_down(m):
                 continue
             try:
-                return self._llm(model=m, messages=messages, **kwargs)
+                result = self._llm(model=m, messages=messages, **kwargs)
+                fell_back = 'true' if m != first_available else 'false'
+                llm_calls_total.labels(model=m, node=node, fell_back=fell_back).inc()
+                return result
             except RateLimitError:
                 self.set_cooldown(m)
         raise AllLLMsExhaustedError()

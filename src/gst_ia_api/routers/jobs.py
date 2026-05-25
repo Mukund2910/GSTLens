@@ -17,6 +17,8 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
 
+from gst_ia_api.metrics import jobs_total, queue_depth
+
 router = APIRouter(prefix='/jobs', tags=['jobs'])
 
 _JOB_EXPIRE_DAYS = 30
@@ -108,6 +110,10 @@ def submit_job(req: JobRequest, request: Request) -> JobResponse:
     if req.idempotency_key:
         _idempotency_index[req.idempotency_key] = job_id
 
+    tenant_plan = getattr(request.state, 'plan', 'starter')
+    jobs_total.labels(task=req.task_type, status='queued', tenant_plan=tenant_plan).inc()
+    queue_depth.set(len([j for j in _jobs.values() if j['status'] == 'queued']))
+
     try:
         from gst_ia_worker.tasks import analyse_document
         analyse_document.delay(job_id, req.model_dump())
@@ -155,3 +161,12 @@ def _update_job(job_id: str, **kwargs: object) -> None:
     """Internal helper used by Celery task to update job state."""
     if job_id in _jobs:
         _jobs[job_id].update(kwargs)
+        new_status = str(kwargs.get('status', ''))
+        if new_status in ('complete', 'failed'):
+            job = _jobs[job_id]
+            jobs_total.labels(
+                task=job.get('task_type', 'unknown'),
+                status=new_status,
+                tenant_plan='unknown',
+            ).inc()
+            queue_depth.set(len([j for j in _jobs.values() if j['status'] == 'queued']))

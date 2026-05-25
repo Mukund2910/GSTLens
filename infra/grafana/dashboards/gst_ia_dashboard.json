@@ -1,0 +1,196 @@
+{
+  "title": "GST-IA Operations Dashboard",
+  "uid": "gst-ia-ops",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "tags": ["gst-ia", "production"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Jobs Submitted (rate/min)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum(rate(gst_ia_jobs_total[1m])) by (task, status)",
+          "legendFormat": "{{task}} / {{status}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Job Duration P50 / P95 / P99 (seconds)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(gst_ia_job_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(gst_ia_job_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(gst_ia_job_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Queue Depth",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 8 },
+      "targets": [
+        { "expr": "gst_ia_queue_depth", "legendFormat": "queued jobs" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "steps": [
+              { "color": "green", "value": 0 },
+              { "color": "yellow", "value": 20 },
+              { "color": "red", "value": 50 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Worker Memory (MB)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 8 },
+      "targets": [
+        {
+          "expr": "gst_ia_worker_memory_bytes / 1048576",
+          "legendFormat": "RSS MB"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decmbytes",
+          "thresholds": {
+            "steps": [
+              { "color": "green", "value": 0 },
+              { "color": "yellow", "value": 200 },
+              { "color": "red", "value": 280 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Invoices Processed (rate/min)",
+      "type": "timeseries",
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(rate(gst_ia_invoices_processed_total[1m])) by (task)",
+          "legendFormat": "{{task}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "LLM Calls (rate/min by model)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "targets": [
+        {
+          "expr": "sum(rate(gst_ia_llm_calls_total[1m])) by (model, fell_back)",
+          "legendFormat": "{{model}} fell_back={{fell_back}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Webhook Delivery Success Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        {
+          "expr": "rate(gst_ia_webhook_deliveries_total{status='delivered'}[5m]) / (rate(gst_ia_webhook_deliveries_total[5m]) + 1e-9)",
+          "legendFormat": "success rate"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } }
+    },
+    {
+      "id": 8,
+      "title": "Audit Events Written (rate/min by type)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "targets": [
+        {
+          "expr": "sum(rate(gst_ia_audit_events_written_total[1m])) by (event_type)",
+          "legendFormat": "{{event_type}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "CDC Trigger Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 20 },
+      "targets": [
+        {
+          "expr": "rate(gst_ia_cdc_triggers_total[1m])",
+          "legendFormat": "triggers/min"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Vector Queries (rate/min by notice type)",
+      "type": "timeseries",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 20 },
+      "targets": [
+        {
+          "expr": "sum(rate(gst_ia_vector_queries_total[1m])) by (notice_type)",
+          "legendFormat": "{{notice_type}}"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Feature Flag Evaluation Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 24 },
+      "targets": [
+        {
+          "expr": "sum(rate(gst_ia_feature_flag_evaluations_total[1m])) by (flag, result)",
+          "legendFormat": "{{flag}} = {{result}}"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Job Failure Rate (5m window)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 12, "x": 0, "y": 24 },
+      "targets": [
+        {
+          "expr": "rate(gst_ia_jobs_total{status='failed'}[5m]) / (rate(gst_ia_jobs_total[5m]) + 1e-9)",
+          "legendFormat": "failure rate"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "steps": [
+              { "color": "green", "value": 0 },
+              { "color": "yellow", "value": 0.02 },
+              { "color": "red", "value": 0.05 }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
