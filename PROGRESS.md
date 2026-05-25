@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 15 complete — CDC trigger + pgvector notice embeddings, 964 tests passing (2026-05-25)**
-Next: **Phase 16 — Feature Flags + MCPs**
+Last completed: **Phase 16 complete — Feature Flags (Redis bucket) + 5 MCP integrations, 1035 tests passing (2026-05-25)**
+Next: **Phase 17 — Background Jobs**
 Token reset count: **0 of ~30**
 Blockers: None
 
@@ -26,6 +26,7 @@ Blockers: None
 | 2026-05-24 | 0 | Phase 10 Addendum | Complete | 861 tests (+54): VendorCommunicator (email+WhatsApp, tone/urgency, Hindi Devanagari validation, fallback), MismatchExplainer (8-value taxonomy, batch LLM, deterministic can_auto_resolve), ITCAdvisor (IGST20/ITC50 Decimal math, hardcoded ITC_DISCLAIMER, PERMANENTLY_BLOCKED/CONTESTABLE codes), ResultBuilderNode (optional VendorCommunicator, failure-safe), state.py/graph.py wired |
 | 2026-05-25 | 0 | Phase 14 | Complete | 912 tests (+51): audit_logger.py (log_event, 15 event type constants, in-memory store, tenant isolation, date range filter), routers/audit.py (GET /audit/export NDJSON streaming, X-Total-Events header), infra/postgres/init.sql (audit_events table, no_update_audit + no_delete_audit rules, monthly partitions 2024-2026, 3 indexes) |
 | 2026-05-25 | 0 | Phase 15 | Complete | 964 tests (+52): infra/pgvector/setup.sql (vector ext, vendor_history, vendor_risk_scores, CDC trigger update_vendor_risk_score with HIGH/MEDIUM/LOW CASE WHEN, vendor_risk_cdc trigger, notice_embeddings vector(768) + ivfflat lists=100), cdc_vendor_risk.py (compute_risk_tier, tier_changed, should_fire_risk_change_webhook), vector_store.py updated (outcome='accepted' filter in find_similar_notices, outcome param in upsert) |
+| 2026-05-25 | 0 | Phase 16 | Complete | 1035 tests (+71): feature_flags.py (7-flag registry, SHA-256 bucket assignment, Redis override/fallback, set_flag validation), mcp/excel_mcp.py (openpyxl, 4 sheets, conditional formatting PatternFill), mcp/gmail_mcp.py (Gmail REST API draft), mcp/whatsapp_mcp.py (Meta Graph API v18.0, ≤300 chars), mcp/slack_mcp.py (#gst-alerts, reconciliation alert), mcp/tally_mcp.py (TDML XML port 9000, purchase register, period→dates) |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models
@@ -44,7 +45,7 @@ Blockers: None
 - [x] Phase 10 Addendum: LLM Enrichment (VendorCommunicator, MismatchExplainer, ITCAdvisor)
 - [x] Phase 14: Audit Log
 - [x] Phase 15: CDC + pgvector
-- [ ] Phase 16: Feature Flags + MCPs
+- [x] Phase 16: Feature Flags + MCPs
 - [ ] Phase 17: Background Jobs
 - [ ] Phase 18: FastAPI + Celery + Docker
 - [ ] Phase 19: Security Layer
