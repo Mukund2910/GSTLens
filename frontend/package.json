@@ -7,11 +7,13 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "start": "npx serve dist -l ${PORT:-3000}",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "test": "vitest"
   },
   "dependencies": {
     "axios": "^1.6.7",
+    "firebase": "^10.9.0",
     "framer-motion": "^11.0.8",
     "lucide-react": "^0.358.0",
     "react": "^18.2.0",
@@ -22,6 +24,7 @@
     "zustand": "^4.5.2"
   },
   "devDependencies": {
+    "@types/node": "^20.11.20",
     "@types/react": "^18.2.57",
     "@types/react-dom": "^18.2.19",
     "@typescript-eslint/eslint-plugin": "^7.1.0",

@@ -36,6 +36,7 @@ dependencies = [
     "python-jose[cryptography]>=3.3",
     "passlib[bcrypt]>=1.7",
     "pgvector>=0.2",
+    "firebase-admin>=6.4",
 ]
 
 [project.optional-dependencies]

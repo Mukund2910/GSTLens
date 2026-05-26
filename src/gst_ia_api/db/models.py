@@ -40,14 +40,15 @@ class Base(DeclarativeBase):
 class Tenant(Base):
     __tablename__ = 'tenants'
 
-    id         = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name       = Column(Text, nullable=False)
-    gstin_enc  = Column(Text, nullable=True)   # AES-256-GCM encrypted
-    pan_enc    = Column(Text, nullable=True)   # AES-256-GCM encrypted
-    email_enc  = Column(Text, nullable=True)   # AES-256-GCM encrypted
-    plan       = Column(String(20), nullable=False, default='starter')
-    is_active  = Column(Boolean, nullable=False, default=True)
-    created_at = Column(DateTime(timezone=True), server_default=text('now()'))
+    id           = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    firebase_uid = Column(Text, nullable=True, unique=True)  # Firebase Auth UID
+    name         = Column(Text, nullable=False)
+    gstin_enc    = Column(Text, nullable=True)   # AES-256-GCM encrypted
+    pan_enc      = Column(Text, nullable=True)   # AES-256-GCM encrypted
+    email_enc    = Column(Text, nullable=True)   # AES-256-GCM encrypted
+    plan         = Column(String(20), nullable=False, default='starter')
+    is_active    = Column(Boolean, nullable=False, default=True)
+    created_at   = Column(DateTime(timezone=True), server_default=text('now()'))
 
     api_keys   = relationship('APIKey',        back_populates='tenant', cascade='all, delete-orphan')
     jobs       = relationship('AnalysisJob',   back_populates='tenant', cascade='all, delete-orphan')

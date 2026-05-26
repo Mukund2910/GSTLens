@@ -25,8 +25,8 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from gst_ia_api.auth.firebase_verify import FirebaseAuthMiddleware
 from gst_ia_api.logging_config import configure_logging
-from gst_ia_api.middleware import JWTAuthMiddleware
 from gst_ia_api.routers import audit, webhooks
 from gst_ia_api.routers.jobs import router as jobs_router
 from gst_ia_api.routers.tenants import router as tenants_router
@@ -57,14 +57,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-_jwt_secret = 'dev_secret_change_in_production'
-try:
-    from gst_ia_core.config import GSTIASettings as _Settings
-    _jwt_secret = _Settings().jwt_secret_key
-except Exception:
-    pass
-
-app.add_middleware(JWTAuthMiddleware, secret_key=_jwt_secret)
+app.add_middleware(FirebaseAuthMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=['*'],
@@ -79,6 +72,24 @@ app.include_router(uploads_router)
 app.include_router(jobs_router)
 app.include_router(webhooks.router)
 app.include_router(audit.router)
+
+
+# ── Auth verify ────────────────────────────────────────────────────────────────
+
+@app.post('/auth/verify', tags=['auth'])
+async def auth_verify(request: Request, body: dict = None) -> dict:
+    """Called once on login to ensure a Supabase tenant record exists.
+
+    The FirebaseAuthMiddleware has already verified the token and injected
+    request.state.tenant_id before this handler runs.
+    """
+    from pydantic import BaseModel
+
+    class _Body(BaseModel):
+        firm_name: str | None = None
+
+    tenant_id = getattr(request.state, 'tenant_id', None)
+    return {'tenant_id': tenant_id, 'plan': 'starter'}
 
 
 # ── Health ─────────────────────────────────────────────────────────────────────
