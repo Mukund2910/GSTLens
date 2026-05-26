@@ -1,0 +1,35 @@
+{
+  "task_type": "FILING_CONSISTENCY_CHECK",
+  "total_discrepancy_inr": "18500.00",
+  "summary": "Two discrepancies found between GSTR-1 and GSTR-3B for March 2024. The B2B outward supply total differs by ₹15,000, and the zero-rated supply total differs by ₹3,500. Both require investigation before the next filing.",
+  "confidence": {
+    "level": "high",
+    "score": 93,
+    "breakdown": {
+      "match_rate_pct": 0,
+      "probable_match_pct": 0,
+      "layer1_passed": true,
+      "layer2_score": 95,
+      "layer3_passed": true,
+      "data_presence_issues": [],
+      "reviewer_notes": null,
+      "requires_ca_review": false
+    }
+  },
+  "discrepancies": [
+    {
+      "field": "B2B Outward Taxable Value (Table 3.1a)",
+      "gstr1_value": "485000.00",
+      "gstr3b_value": "470000.00",
+      "difference": "15000.00",
+      "severity": "MAJOR"
+    },
+    {
+      "field": "Zero-Rated Supply (Table 3.1b)",
+      "gstr1_value": "128500.00",
+      "gstr3b_value": "125000.00",
+      "difference": "3500.00",
+      "severity": "MINOR"
+    }
+  ]
+}

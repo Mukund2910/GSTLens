@@ -1,0 +1,100 @@
+{
+  "task_type": "VENDOR_RISK_SCORE",
+  "high_risk_count": 3,
+  "medium_risk_count": 5,
+  "low_risk_count": 12,
+  "summary": "Risk assessment across 20 vendors for the past 6 months. Three vendors are HIGH risk — Mahindra Logistics, Prakash Traders, and Sunrise Enterprises — each with match rates below 75% and inconsistent filing. Recommend reviewing sourcing decisions for these vendors before the next filing period.",
+  "confidence": {
+    "level": "high",
+    "score": 88,
+    "breakdown": {
+      "match_rate_pct": 88.0,
+      "probable_match_pct": 0,
+      "layer1_passed": true,
+      "layer2_score": 90,
+      "layer3_passed": true,
+      "data_presence_issues": [],
+      "reviewer_notes": null,
+      "requires_ca_review": false
+    }
+  },
+  "vendor_scores": [
+    {
+      "vendor_name": "MAHINDRA LOGISTICS LTD",
+      "vendor_gstin": "27AABCM3218C1Z5",
+      "risk_tier": "HIGH",
+      "match_rate_pct": 68.0,
+      "months_analysed": 6,
+      "itc_at_risk_inr": "84500.00",
+      "filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 85},
+        {"period": "202310", "filed_on_time": false, "filed": true, "match_rate_pct": 72},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 78},
+        {"period": "202312", "filed_on_time": false, "filed": true, "match_rate_pct": 65},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 60},
+        {"period": "202402", "filed_on_time": false, "filed": false, "match_rate_pct": 0}
+      ]
+    },
+    {
+      "vendor_name": "PRAKASH TRADERS",
+      "vendor_gstin": "07AADFP1234A1ZV",
+      "risk_tier": "HIGH",
+      "match_rate_pct": 55.0,
+      "months_analysed": 4,
+      "itc_at_risk_inr": "52000.00",
+      "filing_history": [
+        {"period": "202311", "filed_on_time": false, "filed": true, "match_rate_pct": 60},
+        {"period": "202312", "filed_on_time": false, "filed": true, "match_rate_pct": 55},
+        {"period": "202401", "filed_on_time": false, "filed": true, "match_rate_pct": 50},
+        {"period": "202402", "filed_on_time": false, "filed": false, "match_rate_pct": 0}
+      ]
+    },
+    {
+      "vendor_name": "SUNRISE ENTERPRISES",
+      "vendor_gstin": "09AAEFS5678B1ZQ",
+      "risk_tier": "HIGH",
+      "match_rate_pct": 62.0,
+      "months_analysed": 5,
+      "itc_at_risk_inr": "38200.00",
+      "filing_history": [
+        {"period": "202310", "filed_on_time": false, "filed": true, "match_rate_pct": 70},
+        {"period": "202311", "filed_on_time": false, "filed": true, "match_rate_pct": 65},
+        {"period": "202312", "filed_on_time": true, "filed": true, "match_rate_pct": 68},
+        {"period": "202401", "filed_on_time": false, "filed": true, "match_rate_pct": 58},
+        {"period": "202402", "filed_on_time": false, "filed": false, "match_rate_pct": 0}
+      ]
+    },
+    {
+      "vendor_name": "RELIANCE INDUSTRIES LTD",
+      "vendor_gstin": "27AAACR5055K1Z5",
+      "risk_tier": "LOW",
+      "match_rate_pct": 99.2,
+      "months_analysed": 6,
+      "itc_at_risk_inr": "0.00",
+      "filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202310", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 100},
+        {"period": "202312", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 100},
+        {"period": "202402", "filed_on_time": true, "filed": true, "match_rate_pct": 99}
+      ]
+    },
+    {
+      "vendor_name": "TATA MOTORS LTD",
+      "vendor_gstin": "27AAACT2727Q1ZW",
+      "risk_tier": "LOW",
+      "match_rate_pct": 97.5,
+      "months_analysed": 6,
+      "itc_at_risk_inr": "3200.00",
+      "filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 98},
+        {"period": "202310", "filed_on_time": true, "filed": true, "match_rate_pct": 97},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202312", "filed_on_time": true, "filed": true, "match_rate_pct": 96},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 98},
+        {"period": "202402", "filed_on_time": true, "filed": true, "match_rate_pct": 97}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "task_type": "PURCHASE_REGISTER_AUDIT",
+  "total_invoices": 347,
+  "error_count": 6,
+  "duplicate_count": 2,
+  "invalid_gstin_count": 4,
+  "summary": "Audit of 347 purchase register entries found 6 issues requiring attention: 4 invoices with invalid GSTINs (ITC risk ₹28,400) and 2 duplicate entries that would cause double ITC claims if not corrected.",
+  "confidence": {
+    "level": "high",
+    "score": 95,
+    "breakdown": {
+      "match_rate_pct": 0,
+      "probable_match_pct": 0,
+      "layer1_passed": true,
+      "layer2_score": 96,
+      "layer3_passed": true,
+      "data_presence_issues": [],
+      "reviewer_notes": null,
+      "requires_ca_review": false
+    }
+  },
+  "issues": [
+    {
+      "invoice_number": "PKT/2024/0089",
+      "vendor_name": "PRAKASH TRADERS",
+      "issue_type": "INVALID_GSTIN",
+      "description": "GSTIN '07AADFP1234A1ZV' fails checksum validation (Mod-36 check digit mismatch)",
+      "fix_guidance": "Verify the GSTIN with the vendor. Obtain a corrected tax invoice with the correct GSTIN before claiming ITC. Invalid GSTINs risk ITC reversal."
+    },
+    {
+      "invoice_number": "SRSE/24/0441",
+      "vendor_name": "SUNRISE ENTERPRISES",
+      "issue_type": "INVALID_GSTIN",
+      "description": "GSTIN '09AAEFS5678B1ZQ' is 14 characters — must be exactly 15",
+      "fix_guidance": "Request corrected invoice from vendor with valid 15-character GSTIN."
+    },
+    {
+      "invoice_number": "INVMH/24/1122",
+      "vendor_name": "UNKNOWN SUPPLIER",
+      "issue_type": "MISSING_FIELD",
+      "description": "Invoice date is missing from register entry",
+      "fix_guidance": "Obtain the original invoice and enter the invoice date. Date is mandatory for ITC matching under Section 16."
+    },
+    {
+      "invoice_number": "FRGT/24/0558",
+      "vendor_name": "BLUE DART EXPRESS LTD",
+      "issue_type": "DUPLICATE",
+      "description": "Identical invoice (same number, date, amount, GSTIN) appears on rows 124 and 287",
+      "fix_guidance": "Remove the duplicate entry on row 287. Claiming ITC twice on the same invoice is a compliance risk."
+    },
+    {
+      "invoice_number": "FRGT/24/0558",
+      "vendor_name": "BLUE DART EXPRESS LTD",
+      "issue_type": "DUPLICATE",
+      "description": "Duplicate of row 124 — appears again on row 287",
+      "fix_guidance": "Delete this row from the purchase register."
+    },
+    {
+      "invoice_number": "GLOB/24/9934",
+      "vendor_name": "GLOBAL SUPPLIES PVT LTD",
+      "issue_type": "INVALID_GSTIN",
+      "description": "GSTIN '29AAACG9934P1ZX' — state code 29 (Karnataka) does not match vendor's registered address (Maharashtra)",
+      "fix_guidance": "Contact vendor to confirm correct GSTIN. Mismatched state code indicates possible data entry error or wrong entity."
+    }
+  ]
+}

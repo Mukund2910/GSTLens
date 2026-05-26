@@ -1,0 +1,204 @@
+{
+  "task_type": "GSTR2B_RECONCILE",
+  "matched_count": 312,
+  "total_invoices": 347,
+  "itc_safe_inr": "284120.00",
+  "itc_at_risk_inr": "84320.00",
+  "itc_pending_confirmation_inr": "12450.00",
+  "summary": "Reconciliation for March 2024 is largely complete. 312 of 347 invoices matched cleanly. The primary area of concern is 18 invoices totalling ₹84,320 in ITC where the supplier has filed GSTR-1 but the amounts differ from your purchase register. Six TATA MOTORS LTD invoices show amount mismatches that should be verified against the original tax invoices. Recommend chasing vendors for the 18 unmatched invoices before the 20th of this month.",
+  "action_items": [
+    "Chase 18 vendors for mismatched invoices before 20th April 2024",
+    "Verify 6 TATA MOTORS LTD invoices against physical tax invoices — ₹12,450 discrepancy",
+    "Reverse charge invoices: confirm RCM payment for 4 invoices totalling ₹8,200",
+    "3 invoices with probable match status require manual confirmation"
+  ],
+  "requires_ca_review": false,
+  "confidence": {
+    "level": "high",
+    "score": 91,
+    "breakdown": {
+      "match_rate_pct": 89.9,
+      "probable_match_pct": 3.2,
+      "layer1_passed": true,
+      "layer2_score": 94,
+      "layer3_passed": true,
+      "data_presence_issues": [],
+      "reviewer_notes": null,
+      "requires_ca_review": false
+    }
+  },
+  "match_results": [
+    {
+      "match_status": "MATCHED",
+      "invoice_number": "TML/2024/001234",
+      "vendor_name": "TATA MOTORS LTD",
+      "vendor_gstin": "27AAACT2727Q1ZW",
+      "invoice_date": "2024-03-05",
+      "taxable_value": "45000.00",
+      "total_tax": "8100.00",
+      "total_value": "53100.00",
+      "itc_impact": "8100.00",
+      "mismatch_details": [],
+      "mismatch_explanation": null,
+      "vendor_risk_tier": "LOW",
+      "vendor_filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 98},
+        {"period": "202310", "filed_on_time": true, "filed": true, "match_rate_pct": 97},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202312", "filed_on_time": true, "filed": true, "match_rate_pct": 96},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 98},
+        {"period": "202402", "filed_on_time": true, "filed": true, "match_rate_pct": 97}
+      ]
+    },
+    {
+      "match_status": "AMOUNT_MISMATCH",
+      "invoice_number": "TML/2024/001289",
+      "vendor_name": "TATA MOTORS LTD",
+      "vendor_gstin": "27AAACT2727Q1ZW",
+      "invoice_date": "2024-03-12",
+      "taxable_value": "62500.00",
+      "total_tax": "11250.00",
+      "total_value": "73750.00",
+      "itc_impact": "11250.00",
+      "mismatch_details": [
+        {"field": "taxable_value", "pr_value": "62500.00", "gstr2b_value": "60000.00", "difference": "2500.00"},
+        {"field": "total_tax", "pr_value": "11250.00", "gstr2b_value": "10800.00", "difference": "450.00"}
+      ],
+      "mismatch_explanation": {
+        "root_cause": "Vendor likely issued a revised invoice after original filing",
+        "confidence": 78,
+        "plain_english_reason": "The amount in GSTR-2B is ₹2,500 lower than your purchase register. This commonly happens when a vendor issues a credit note or revises the invoice after filing.",
+        "recommended_action": "Contact vendor to obtain the revised invoice copy and check for any credit note issued.",
+        "can_auto_resolve": false
+      },
+      "vendor_risk_tier": "LOW",
+      "vendor_filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 98},
+        {"period": "202310", "filed_on_time": true, "filed": true, "match_rate_pct": 97},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202312", "filed_on_time": true, "filed": true, "match_rate_pct": 96},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 98},
+        {"period": "202402", "filed_on_time": true, "filed": true, "match_rate_pct": 97}
+      ]
+    },
+    {
+      "match_status": "IN_PR_NOT_2B",
+      "invoice_number": "MAHA/INV/24/556",
+      "vendor_name": "MAHINDRA LOGISTICS LTD",
+      "vendor_gstin": "27AABCM3218C1Z5",
+      "invoice_date": "2024-03-18",
+      "taxable_value": "28000.00",
+      "total_tax": "5040.00",
+      "total_value": "33040.00",
+      "itc_impact": "5040.00",
+      "mismatch_details": [],
+      "mismatch_explanation": null,
+      "vendor_risk_tier": "MEDIUM",
+      "vendor_filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 92},
+        {"period": "202310", "filed_on_time": false, "filed": true, "match_rate_pct": 85},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 88},
+        {"period": "202312", "filed_on_time": false, "filed": true, "match_rate_pct": 79},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 86},
+        {"period": "202402", "filed_on_time": false, "filed": false, "match_rate_pct": 0}
+      ]
+    },
+    {
+      "match_status": "FUZZY_MATCH",
+      "invoice_number": "RELI/2024/8821",
+      "vendor_name": "RELIANCE INDUSTRIES LTD",
+      "vendor_gstin": "27AAACR5055K1Z5",
+      "invoice_date": "2024-03-22",
+      "taxable_value": "125000.00",
+      "total_tax": "22500.00",
+      "total_value": "147500.00",
+      "itc_impact": "22500.00",
+      "mismatch_details": [
+        {"field": "invoice_number", "pr_value": "RELI/2024/8821", "gstr2b_value": "RELI-2024-8821", "difference": null}
+      ],
+      "mismatch_explanation": {
+        "root_cause": "Invoice number formatting difference — same invoice, different separators",
+        "confidence": 95,
+        "plain_english_reason": "Your purchase register uses forward slashes while GSTR-2B uses hyphens. The underlying invoice numbers are identical.",
+        "recommended_action": "No action needed — this is a safe match.",
+        "can_auto_resolve": true
+      },
+      "vendor_risk_tier": "LOW",
+      "vendor_filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202310", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 100},
+        {"period": "202312", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 100},
+        {"period": "202402", "filed_on_time": true, "filed": true, "match_rate_pct": 99}
+      ]
+    },
+    {
+      "match_status": "REVERSE_CHARGE",
+      "invoice_number": "FRGT/24/1122",
+      "vendor_name": "BLUE DART EXPRESS LTD",
+      "vendor_gstin": "27AABCB6407M1Z9",
+      "invoice_date": "2024-03-14",
+      "taxable_value": "15000.00",
+      "total_tax": "2700.00",
+      "total_value": "17700.00",
+      "itc_impact": "2700.00",
+      "mismatch_details": [],
+      "mismatch_explanation": null,
+      "vendor_risk_tier": "LOW",
+      "vendor_filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 97},
+        {"period": "202310", "filed_on_time": true, "filed": true, "match_rate_pct": 96},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 98},
+        {"period": "202312", "filed_on_time": true, "filed": true, "match_rate_pct": 97},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202402", "filed_on_time": true, "filed": true, "match_rate_pct": 98}
+      ]
+    }
+  ],
+  "vendor_risk_scores": [
+    {
+      "vendor_name": "TATA MOTORS LTD",
+      "vendor_gstin": "27AAACT2727Q1ZW",
+      "risk_tier": "LOW",
+      "match_rate_pct": 97.5,
+      "months_analysed": 6,
+      "itc_at_risk_inr": "11250.00",
+      "filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 98},
+        {"period": "202310", "filed_on_time": true, "filed": true, "match_rate_pct": 97},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202312", "filed_on_time": true, "filed": true, "match_rate_pct": 96},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 98},
+        {"period": "202402", "filed_on_time": true, "filed": true, "match_rate_pct": 97}
+      ]
+    },
+    {
+      "vendor_name": "MAHINDRA LOGISTICS LTD",
+      "vendor_gstin": "27AABCM3218C1Z5",
+      "risk_tier": "HIGH",
+      "match_rate_pct": 71.2,
+      "months_analysed": 6,
+      "itc_at_risk_inr": "38500.00",
+      "filing_history": [
+        {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 92},
+        {"period": "202310", "filed_on_time": false, "filed": true, "match_rate_pct": 85},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 88},
+        {"period": "202312", "filed_on_time": false, "filed": true, "match_rate_pct": 79},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 86},
+        {"period": "202402", "filed_on_time": false, "filed": false, "match_rate_pct": 0}
+      ]
+    }
+  ],
+  "vendor_messages": [
+    {
+      "vendor_gstin": "27AABCM3218C1Z5",
+      "vendor_name": "MAHINDRA LOGISTICS LTD",
+      "email_subject": "GSTR-1 Filing Discrepancy — Invoice MAHA/INV/24/556 — March 2024",
+      "email_body": "Dear Sir/Madam,\n\nThis is to bring to your attention that your invoice MAHA/INV/24/556 dated 18 March 2024 for ₹33,040 (including GST of ₹5,040) does not appear in your GSTR-1 filing for March 2024.\n\nAs a result, we are unable to claim the Input Tax Credit of ₹5,040 for this invoice in the current period.\n\nKindly either:\n1. Amend your GSTR-1 for March 2024 to include this invoice, or\n2. Include it in your next GSTR-1 filing with the correct period\n\nPlease confirm the action taken at your earliest convenience so we can update our reconciliation records.\n\nThis is a time-sensitive matter — ITC claims must be reconciled before the filing deadline.\n\nThank you for your prompt attention.\n\nRegards,\n[Your Name]\n[CA Firm Name]",
+      "whatsapp_message": "Dear Mahindra Logistics, Invoice MAHA/INV/24/556 (Mar 2024, ₹33,040) is missing from your GSTR-1. This blocks ₹5,040 of our ITC. Please amend or include in next filing. Urgent — filing deadline approaching.",
+      "urgency": "HIGH"
+    }
+  ],
+  "itc_block_explanations": []
+}

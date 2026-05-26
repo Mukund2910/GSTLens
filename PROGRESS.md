@@ -1,8 +1,8 @@
 # GST-IA Core — Build Progress
 
 ## Current Status
-Last completed: **Phase 21 complete — Locust load test, 100-pair golden accuracy ≥99%, README + docs, 1190 tests passing (2026-05-25)**
-Next: **All 21 phases complete — system ready for production**
+Last completed: **Frontend UI complete — React+TS+Vite, all 11 pages, all 9 task types, mock API, Vercel-ready (2026-05-26)**
+Next: **Write Dockerfile + docker-compose.prod.yml to complete deployment readiness**
 Blockers: None
 
 ## Session Log
@@ -31,6 +31,7 @@ Blockers: None
 | 2026-05-25 | 0 | Phase 19 | Complete | 1155 tests (+19): middleware.py (JWTAuthMiddleware, skips /health /docs /redoc /openapi.json /favicon.ico, returns 403 on missing/invalid JWT), jobs.py (GET 403 on cross-tenant access, owner_tenant from JWT overrides body), db/session.py (set_tenant_context SET LOCAL app.tenant_id, build_rls_sql), tests/integration/test_tenant_isolation.py (6 PRD 24.3 scenarios: cross-tenant job → 403, S3 key scoped, RLS SQL correct, Redis key namespaced, webhook tenant-scoped, audit export tenant-scoped, JWT enforcement: no JWT/tampered/malformed → 403, health → 200 without JWT) |
 | 2026-05-25 | 0 | Phase 20 | Complete | 1182 tests (+27): metrics.py (11 Prometheus metrics: 8 Counters + 1 Histogram + 2 Gauges, llm_calls_total defined in gst_ia_core.llm_router to avoid duplicate registration), logging_config.py (structlog JSON+correlation_id+tenant_id, configure_logging/bind_request_context/clear_request_context), main.py (GET /metrics endpoint using generate_latest, configure_logging at startup, /metrics added to JWT skip-list), metrics wired into jobs.py/webhook_delivery.py/audit_logger.py/cdc_vendor_risk.py/vector_store.py/feature_flags.py/llm_router.py, infra/prometheus/alerts.yml (8 rules: queue/failure-rate/all-LLMs/webhook/CDC-lag/memory/P95/isolation), infra/grafana/dashboards/gst_ia_dashboard.json (12 panels) |
 | 2026-05-25 | 0 | Phase 21 | Complete | 1190 tests (+8): tests/load/locustfile.py (GSTIAUser: submit_job×3/poll_job×1/health_check×1, JWT auto-generated, 100 users P95<60s), tests/accuracy/test_golden_accuracy.py (100 golden pairs: 60 MATCHED+20 FUZZY_MATCH+10 AMOUNT_MISMATCH+5 IN_PR_NOT_2B+5 IN_2B_NOT_PR, accuracy=100/100=100%), README.md (make dev, curl quick-start), docs/public_api.md + webhooks.md + audit_log.md + deployment.md |
+| 2026-05-26 | 0 | Frontend | Complete | React+TS+Vite frontend in frontend/: 11 pages (Dashboard+9 task pages+JobHistory+Settings), 8 result components (ReconcileResult full with vendor chase/ITC blocks, VendorRiskResult+chart, NoticeResponseResult+mark-filed modal, FilingConsistencyResult, PurchaseAuditResult+fix modal, TrendResult+line chart, RCMResult, ISDResult), 8 shared components (AIWarningBanner NON-DISMISSIBLE, ConfidenceBadge+breakdown, INRAmount lakh-formatted, MatchStatusBadge×13, FileUpload drag-drop, JobStatusPoller 5-stage, DisclaimerFooter PERMANENT, ErrorMessage), Shell+Sidebar+TopBar layout, Zustand authStore+jobStore, Axios mock API with 6 JSON fixtures (realistic Indian vendors/GSTINs/INR amounts), formatINR lakh-system (no toLocaleString), 29-entry errorMessages map, Vercel-ready vite.config.ts+vercel.json |
 
 ## Phase Completion
 - [x] Phase 1: Foundation — Models

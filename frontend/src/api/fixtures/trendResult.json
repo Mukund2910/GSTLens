@@ -1,0 +1,45 @@
+{
+  "task_type": "MULTI_PERIOD_TREND",
+  "trend_direction": "IMPROVING",
+  "narrative": "ITC recovery rate has improved from 72% in October 2023 to 90% in March 2024 — a 18 percentage point improvement over 6 months. The primary driver is the reduction in invoices from HIGH-risk vendors following sourcing changes made in December 2023. The remaining ITC at risk is concentrated in 3 vendors; addressing these should push recovery above 95%.",
+  "confidence": {
+    "level": "high",
+    "score": 89,
+    "breakdown": {
+      "match_rate_pct": 88.5,
+      "probable_match_pct": 2.1,
+      "layer1_passed": true,
+      "layer2_score": 91,
+      "layer3_passed": true,
+      "data_presence_issues": [],
+      "reviewer_notes": null,
+      "requires_ca_review": false
+    }
+  },
+  "periods": [
+    {"period": "202310", "itc_recovery_rate_pct": 72.0, "itc_safe_inr": "185000.00", "itc_at_risk_inr": "72000.00", "matched_count": 245},
+    {"period": "202311", "itc_recovery_rate_pct": 76.5, "itc_safe_inr": "198000.00", "itc_at_risk_inr": "61000.00", "matched_count": 262},
+    {"period": "202312", "itc_recovery_rate_pct": 80.2, "itc_safe_inr": "221000.00", "itc_at_risk_inr": "55000.00", "matched_count": 278},
+    {"period": "202401", "itc_recovery_rate_pct": 84.1, "itc_safe_inr": "248000.00", "itc_at_risk_inr": "47000.00", "matched_count": 295},
+    {"period": "202402", "itc_recovery_rate_pct": 87.3, "itc_safe_inr": "265000.00", "itc_at_risk_inr": "38800.00", "matched_count": 308},
+    {"period": "202403", "itc_recovery_rate_pct": 89.9, "itc_safe_inr": "284120.00", "itc_at_risk_inr": "84320.00", "matched_count": 312}
+  ],
+  "vendor_trends": [
+    {
+      "vendor_name": "RELIANCE INDUSTRIES LTD",
+      "vendor_gstin": "27AAACR5055K1Z5",
+      "risk_tier": "LOW",
+      "match_rate_pct": 99.2,
+      "months_analysed": 6,
+      "itc_at_risk_inr": "0.00",
+      "filing_history": [
+        {"period": "202310", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202311", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202312", "filed_on_time": true, "filed": true, "match_rate_pct": 100},
+        {"period": "202401", "filed_on_time": true, "filed": true, "match_rate_pct": 99},
+        {"period": "202402", "filed_on_time": true, "filed": true, "match_rate_pct": 100},
+        {"period": "202403", "filed_on_time": true, "filed": true, "match_rate_pct": 99}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "task_type": "NOTICE_RESPONSE_DRAFT",
+  "notice_type": "ASMT-10",
+  "reference_number": "ZD270324001234",
+  "notice_date": "2024-03-10",
+  "response_deadline": "2024-04-02",
+  "demand_amount_inr": "42800.00",
+  "was_ocr_processed": false,
+  "drafted_response": "To,\nThe Deputy Commissioner\nGST Department, Ward 27\nMumbai\n\nRef: Notice No. ZD270324001234 dated 10 March 2024\nSubject: Response to Scrutiny Notice under Section 61 — ASMT-10\n\nDear Sir/Madam,\n\nWe write in response to your notice dated 10 March 2024 issued under Section 61 of the CGST Act 2017, requesting clarification on discrepancies observed in the return of M/s Patel & Associates (GSTIN: 27AABCP1234A1ZB) for the period April 2023 to September 2023.\n\n1. DISCREPANCY IN ITC CLAIMED — ₹42,800\n\nThe discrepancy of ₹42,800 arises from invoices from three suppliers whose GSTR-1 filings were amended after the original GSTR-2B was generated. We have obtained amended GSTR-2B data confirming these amounts. Supporting documents are attached as Annexure A.\n\n2. SUPPORTING DOCUMENTS\n\nAnnexure A: GSTR-2B for periods April to September 2023\nAnnexure B: Purchase register with invoice-level matching\nAnnexure C: Supplier confirmation letters for amended invoices\nAnnexure D: Bank statements confirming payment to suppliers\n\n3. DECLARATION\n\nWe hereby confirm that the ITC claimed is in accordance with Section 16 of the CGST Act 2017 and all related provisions. The amounts have been correctly reflected in GSTR-3B.\n\nWe request closure of this matter at the earliest.\n\nYours faithfully,\n[Authorised Signatory Name]\n[Designation]\n[Date]",
+  "required_sections": [
+    "Reference to notice",
+    "Explanation of discrepancy",
+    "Supporting documents list",
+    "Declaration",
+    "Authorised signatory"
+  ],
+  "present_sections": [
+    "Reference to notice",
+    "Explanation of discrepancy",
+    "Supporting documents list",
+    "Declaration",
+    "Authorised signatory"
+  ],
+  "completeness_score": 100,
+  "supporting_documents": [
+    "GSTR-2B for periods April–September 2023 (download from GST portal)",
+    "Purchase register with invoice-level detail",
+    "Supplier correspondence confirming amended invoices",
+    "Bank payment confirmations for disputed invoices",
+    "Board resolution / authorisation letter for signatory (if required)"
+  ],
+  "summary": "The notice ASMT-10 (ZD270324001234) requires you to clarify ₹42,800 in ITC discrepancies for April–September 2023. The drafted response attributes the variance to post-filing amendments by three suppliers. Response deadline is 2 April 2024 — 7 days from today.",
+  "confidence": {
+    "level": "high",
+    "score": 87,
+    "breakdown": {
+      "match_rate_pct": 0,
+      "probable_match_pct": 0,
+      "layer1_passed": true,
+      "layer2_score": 89,
+      "layer3_passed": true,
+      "data_presence_issues": [],
+      "reviewer_notes": "The notice PDF was parsed successfully. All required sections are present in the drafted response. The demand amount and reference number have been verified.",
+      "requires_ca_review": false
+    }
+  }
+}
