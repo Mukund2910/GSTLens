@@ -93,7 +93,7 @@
       "itc_impact": "5040.00",
       "mismatch_details": [],
       "mismatch_explanation": null,
-      "vendor_risk_tier": "MEDIUM",
+      "vendor_risk_tier": "HIGH",
       "vendor_filing_history": [
         {"period": "202309", "filed_on_time": true, "filed": true, "match_rate_pct": 92},
         {"period": "202310", "filed_on_time": false, "filed": true, "match_rate_pct": 85},

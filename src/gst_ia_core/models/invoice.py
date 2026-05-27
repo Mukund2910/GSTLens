@@ -16,6 +16,9 @@ class SupplyType(StrEnum):
     ISD = 'ISD'
     IMPG = 'IMPG'
     IMPGSEZ = 'IMPGSEZ'
+    ECO = 'ECO'          # e-commerce operator
+    DNR = 'DNR'          # debit notes (standalone GSTN sheet, separate from CDNR)
+    ITC_REVERSAL = 'ITC_REVERSAL'  # Rule 37A reversal
 
 
 class MatchStatus(StrEnum):
@@ -53,6 +56,8 @@ class InvoiceRecord(BaseModel):
     is_reverse_charge: bool
     diff_percent: Optional[Decimal] = None
     itc_blocked_reason: Optional[str] = None
+    filing_date: Optional[date] = None   # supplier's GSTR-1 filing date from GSTR-2B
+    vendor_name: Optional[str] = None    # trade/legal name from GSTR-2B or PR
     raw_source_key: str  # Redis ref — TTL=3600, format: raw:{tenant_id}:{job_id}:{record_id}
 
 
@@ -63,6 +68,7 @@ class InvoiceRecordRef(BaseModel):
     invoice_number: str
     invoice_date: date
     total_value: Decimal
+    vendor_name: Optional[str] = None
 
 
 class MatchResult(BaseModel):
@@ -77,4 +83,5 @@ class MatchResult(BaseModel):
     vendor_name: Optional[str] = None
     action_required: str
     requires_human_confirmation: bool  # Enforced True for PROBABLE_MATCH at model level
+    match_basis: Optional[str] = None  # 'exact' | 'fuzzy_inv' | 'name_fallback' | 'amount_fallback'
     explanation: Optional[Any] = None  # MismatchExplanation when enriched — avoids circular import

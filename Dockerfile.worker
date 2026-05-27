@@ -1,0 +1,39 @@
+# ── Stage 1: build dependencies ───────────────────────────────────────────────
+FROM python:3.11-slim AS builder
+
+WORKDIR /build
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY pyproject.toml .
+RUN python -m venv /venv \
+    && /venv/bin/pip install --no-cache-dir --upgrade pip \
+    && /venv/bin/pip install --no-cache-dir hatchling \
+    && /venv/bin/pip install --no-cache-dir .
+
+# ── Stage 2: runtime ───────────────────────────────────────────────────────────
+FROM python:3.11-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    tesseract-ocr \
+    tesseract-ocr-eng \
+    libpq5 \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /venv /venv
+
+WORKDIR /app
+
+COPY src/ ./src/
+COPY pyproject.toml .
+
+ENV PATH="/venv/bin:$PATH" \
+    PYTHONPATH=/app/src \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+CMD ["celery", "-A", "gst_ia_worker.celery_app", "worker", "--loglevel=info", "--concurrency=2"]

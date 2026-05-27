@@ -70,10 +70,10 @@ job_duration_seconds = Histogram(
 
 queue_depth = Gauge(
     'gst_ia_queue_depth',
-    'Current number of jobs waiting in the Celery queue',
+    'Current number of jobs waiting in the background task queue',
 )
 
 worker_memory_bytes = Gauge(
     'gst_ia_worker_memory_bytes',
-    'RSS memory usage of the current Celery worker process in bytes',
+    'RSS memory usage of the current worker process in bytes',
 )

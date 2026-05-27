@@ -11,7 +11,7 @@ export type TaskType =
   | 'RCM_LIABILITY_CHECK'
   | 'ISD_DISTRIBUTION_CHECK'
 
-export type JobStatus = 'queued' | 'processing' | 'complete' | 'failed'
+export type JobStatus = 'queued' | 'processing' | 'complete' | 'failed' | 'cancelled'
 
 export type MatchStatus =
   | 'MATCHED'
@@ -307,6 +307,7 @@ export interface Job {
   completed_at?: string
   result?: AnalysisResult
   error_code?: string
+  error_message?: string
 }
 
 export interface SubmitJobRequest {

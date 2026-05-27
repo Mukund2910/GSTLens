@@ -27,6 +27,7 @@ class VendorScorer:
         vendor_totals: dict[str, int] = {}
         vendor_matched: dict[str, int] = {}
         vendor_at_risk: dict[str, Decimal] = {}
+        vendor_names: dict[str, str] = {}
 
         for result in match_results:
             gstin = self._gstin(result)
@@ -37,6 +38,11 @@ class VendorScorer:
                 1 if result.match_status in _SAFE_STATUSES else 0
             )
             vendor_at_risk[gstin] = vendor_at_risk.get(gstin, Decimal('0')) + result.itc_at_risk
+            # Track the best-available vendor name (prefer 2B trade name)
+            if gstin not in vendor_names:
+                name = self._vendor_name(result)
+                if name:
+                    vendor_names[gstin] = name
 
         summaries: list[VendorSummary] = []
         for gstin, total in vendor_totals.items():
@@ -46,6 +52,7 @@ class VendorScorer:
             )
             summaries.append(VendorSummary(
                 vendor_gstin=gstin,
+                vendor_name=vendor_names.get(gstin),
                 match_rate_pct=rate,
                 itc_at_risk_inr=vendor_at_risk.get(gstin, Decimal('0')),
                 invoice_count=total,
@@ -60,6 +67,15 @@ class VendorScorer:
             return result.pr_ref.vendor_gstin
         if result.gstr2b_ref:
             return result.gstr2b_ref.vendor_gstin
+        return ''
+
+    @staticmethod
+    def _vendor_name(result: MatchResult) -> str:
+        # Prefer GSTR-2B trade name (from GSTN portal); fall back to PR name
+        if result.gstr2b_ref and result.gstr2b_ref.vendor_name:
+            return result.gstr2b_ref.vendor_name
+        if result.pr_ref and result.pr_ref.vendor_name:
+            return result.pr_ref.vendor_name
         return ''
 
     @staticmethod

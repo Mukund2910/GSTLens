@@ -1,18 +1,42 @@
-"""S3/MinIO file storage with tenant-isolated paths.
+"""Firebase Storage file storage with tenant-isolated paths.
 
-S3 path format (PRD Section 16.2):
-  uploads/{tenant_id}/{client_id}/{job_id}/{sha256(filename)[:16]}
+Storage path format (PRD Section 16.2):
+  uploads/{tenant_id}/{client_id}/{job_id}/{sha256(filename)[:16]}{ext}
 
-Files are never stored with their original name — only a 16-char hash prefix.
-This eliminates path traversal risk and avoids filename collisions.
+Files are never stored with their original name — only a 16-char hash prefix
+plus the original lowercase extension (e.g. .xlsx, .csv, .pdf).
+This eliminates path traversal risk and avoids filename collisions while
+preserving the extension so workers can detect the file type correctly.
+
+Uses google-cloud-storage (Firebase Storage backend) instead of boto3/S3.
+Credentials come from FIREBASE_SERVICE_ACCOUNT_JSON env var (same service
+account used by FirebaseAuthMiddleware).
 """
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
+import os
+from datetime import timedelta
+from pathlib import Path
 from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
+
+_BUCKET_ENV = 'GSTIA_FIREBASE_STORAGE_BUCKET'
+
+
+def get_storage() -> 'S3Storage':
+    """Return a configured S3Storage instance from environment variables."""
+    bucket = os.environ.get(_BUCKET_ENV, '')
+    if not bucket:
+        raise RuntimeError(
+            f'Environment variable {_BUCKET_ENV} is not set. '
+            'Set it to your Firebase Storage bucket name '
+            '(e.g. yourproject.firebasestorage.app).'
+        )
+    return S3Storage(bucket=bucket)
 
 
 def build_s3_key(
@@ -22,42 +46,56 @@ def build_s3_key(
     job_id: str,
     filename: str,
 ) -> str:
-    """Return the S3 object key for a given file upload.
+    """Return the storage object path for a given file upload.
 
-    Key format: ``uploads/{tenant_id}/{client_id}/{job_id}/{sha256(filename)[:16]}``
+    Path format: ``uploads/{tenant_id}/{client_id}/{job_id}/{sha256(filename)[:16]}{ext}``
+
+    The original file extension is preserved so workers can detect the format
+    without storing the original filename.
     """
     name_hash = hashlib.sha256(filename.encode('utf-8')).hexdigest()[:16]
-    return f'uploads/{tenant_id}/{client_id}/{job_id}/{name_hash}'
+    suffix = Path(filename).suffix.lower()
+    return f'uploads/{tenant_id}/{client_id}/{job_id}/{name_hash}{suffix}'
+
+
+def _get_gcs_client() -> Any:
+    """Return an authenticated google-cloud-storage Client."""
+    from google.cloud import storage as gcs
+    from google.oauth2 import service_account
+
+    sa_json = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '').strip().lstrip('﻿')
+    if sa_json:
+        info = json.loads(sa_json)
+        creds = service_account.Credentials.from_service_account_info(
+            info,
+            scopes=['https://www.googleapis.com/auth/cloud-platform'],
+        )
+        return gcs.Client(project=info.get('project_id'), credentials=creds)
+    # Falls back to Application Default Credentials (GCP-hosted environments)
+    return gcs.Client()
 
 
 class S3Storage:
-    """Thin wrapper around boto3 S3 client with tenant-isolated paths.
+    """Firebase Storage client with the same interface as the old S3Storage.
 
     Args:
-        bucket:        S3 bucket name.
-        endpoint_url:  Custom endpoint for MinIO (None → AWS).
-        s3_client:     Injectable boto3-compatible client for testing.
+        bucket:    Firebase Storage bucket name (e.g. 'gstlens.firebasestorage.app').
+        gcs_client: Injectable GCS client for testing.
     """
 
     def __init__(
         self,
         bucket: str,
         *,
-        endpoint_url: Optional[str] = None,
-        s3_client: Optional[Any] = None,
+        endpoint_url: Optional[str] = None,  # kept for interface compatibility, unused
+        gcs_client: Optional[Any] = None,
     ) -> None:
-        self._bucket       = bucket
-        self._endpoint_url = endpoint_url
-        self._client       = s3_client
+        self._bucket_name = bucket
+        self._gcs_client  = gcs_client
 
-    def _boto_client(self) -> Any:
-        if self._client is not None:
-            return self._client
-        import boto3
-        kwargs: dict = {}
-        if self._endpoint_url:
-            kwargs['endpoint_url'] = self._endpoint_url
-        return boto3.client('s3', **kwargs)
+    def _bucket(self) -> Any:
+        client = self._gcs_client or _get_gcs_client()
+        return client.bucket(self._bucket_name)
 
     def upload(
         self,
@@ -68,34 +106,32 @@ class S3Storage:
         filename: str,
         data: bytes,
     ) -> str:
-        """Upload ``data`` and return the S3 key."""
-        key    = build_s3_key(tenant_id=tenant_id, client_id=client_id,
-                               job_id=job_id, filename=filename)
-        client = self._boto_client()
-        client.put_object(Bucket=self._bucket, Key=key, Body=data)
+        """Upload ``data`` and return the storage path key."""
+        key  = build_s3_key(tenant_id=tenant_id, client_id=client_id,
+                             job_id=job_id, filename=filename)
+        blob = self._bucket().blob(key)
+        blob.upload_from_string(data)
         logger.info('storage: uploaded key=%s size=%d', key, len(data))
         return key
 
     def download(self, key: str) -> bytes:
         """Download and return the object at ``key``."""
-        client = self._boto_client()
-        resp   = client.get_object(Bucket=self._bucket, Key=key)
-        return resp['Body'].read()
+        blob = self._bucket().blob(key)
+        return blob.download_as_bytes()
 
     def delete(self, keys: list[str]) -> None:
-        """Delete one or more S3 objects."""
+        """Delete one or more storage objects."""
         if not keys:
             return
-        client  = self._boto_client()
-        objects = [{'Key': k} for k in keys]
-        client.delete_objects(Bucket=self._bucket, Delete={'Objects': objects})
+        bucket = self._bucket()
+        bucket.delete_blobs([bucket.blob(k) for k in keys])
         logger.info('storage: deleted %d objects', len(keys))
 
     def presign_url(self, key: str, *, expires_seconds: int = 3600) -> str:
-        """Return a pre-signed GET URL valid for ``expires_seconds``."""
-        client = self._boto_client()
-        return client.generate_presigned_url(
-            'get_object',
-            Params={'Bucket': self._bucket, 'Key': key},
-            ExpiresIn=expires_seconds,
+        """Return a signed GET URL valid for ``expires_seconds``."""
+        blob = self._bucket().blob(key)
+        return blob.generate_signed_url(
+            expiration=timedelta(seconds=expires_seconds),
+            method='GET',
+            version='v4',
         )

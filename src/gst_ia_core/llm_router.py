@@ -49,7 +49,15 @@ class LLMCallable(Protocol):
 # ── Sentinel exception the LLM callable raises on rate-limit ─────────────────
 
 class RateLimitError(Exception):
-    """Raised by the LLM callable when a model returns HTTP 429 / quota exceeded."""
+    """Raised by the LLM callable when a model returns HTTP 429 / quota exceeded.
+
+    *retry_after* — seconds to wait before retrying this model.
+      Use a large value (e.g. 86400) when the daily quota is exhausted so the
+      router skips this model for the rest of the day.
+    """
+    def __init__(self, msg: str = '', retry_after: int = 0) -> None:
+        super().__init__(msg)
+        self.retry_after = retry_after  # 0 means use the router's default cooldown_ttl
 
 
 # ── Router error ──────────────────────────────────────────────────────────────
@@ -112,8 +120,9 @@ class LLMRouter:
                 fell_back = 'true' if m != first_available else 'false'
                 llm_calls_total.labels(model=m, node=node, fell_back=fell_back).inc()
                 return result
-            except RateLimitError:
-                self.set_cooldown(m)
+            except RateLimitError as _rl_err:
+                ttl = _rl_err.retry_after or self._cooldown_ttl
+                self.set_cooldown(m, ttl)
         raise AllLLMsExhaustedError()
 
     def is_cooling_down(self, model: str) -> bool:

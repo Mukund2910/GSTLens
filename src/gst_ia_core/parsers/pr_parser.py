@@ -8,6 +8,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Optional
 
+_GSTIN_RE = re.compile(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$')
+
 import openpyxl
 from rapidfuzz import fuzz, process
 
@@ -139,20 +141,46 @@ _COL_ALIASES: dict[SourceSystem, dict[str, str]] = {
 # ── Fuzzy column matching variants for Manual Excel ──────────────────────────
 
 _FUZZY_FIELDS: dict[str, list[str]] = {
-    'vendor_gstin': ['gstin', 'gst number', 'gst no', 'tax id', 'supplier gst',
-                     'vendor gst', 'supplier gstin', 'vendor gstin', 'gstn no'],
-    'invoice_number': ['invoice number', 'invoice no', 'invoice#', 'bill no',
-                       'ref no', 'voucher no', 'inv no', 'tax invoice no', 'invoice'],
-    'date': ['date', 'invoice date', 'bill date', 'voucher date', 'inv date'],
-    'taxable': ['taxable value', 'taxable amount', 'taxable amt', 'taxable'],
-    'igst': ['igst', 'igst amount', 'igst amt', 'integrated gst'],
-    'cgst': ['cgst', 'cgst amount', 'cgst amt', 'central gst'],
-    'sgst': ['sgst', 'sgst amount', 'sgst amt', 'state gst', 'utgst'],
-    'cess': ['cess', 'cess amount', 'cess amt'],
-    'total': ['total', 'grand total', 'invoice amount', 'total amount',
-              'bill amount', 'net amount'],
-    'vendor_name': ['vendor name', 'supplier name', 'party name', 'party',
-                    'vendor', 'supplier'],
+    'vendor_gstin': [
+        'gstin', 'gstin/uin', 'gst/uin', 'gst number', 'gst no', 'gst no.',
+        'tax id', 'supplier gst', 'vendor gst', 'supplier gstin', 'vendor gstin',
+        'gstn no', 'gstin no', 'gstin no.', 'gstin of supplier', 'gstin of party',
+        'party gstin', 'supplier gstin no', 'tin/gstin', 'gstin number',
+        'gstin / uin', 'supplier tin', 'vendor tin',
+    ],
+    'invoice_number': [
+        'invoice number', 'invoice no', 'invoice no.', 'invoice#', 'bill no',
+        'bill no.', 'bill number', 'ref no', 'ref no.', 'voucher no', 'inv no',
+        'inv. no.', 'tax invoice no', 'tax invoice number', 'invoice',
+        'document number', 'document no', 'doc no', 'purchase invoice no',
+        'challan no', 'purchase bill no', 'purchase no',
+        'vch no', 'vch no.', 'vch number', 'voucher no.', 'voucher number',
+        'vch #', 'voucher', 'reference', 'reference number', 'reference no',
+    ],
+    'date': [
+        'date', 'invoice date', 'bill date', 'voucher date', 'inv date',
+        'invoice dt', 'document date', 'doc date', 'transaction date', 'purchase date',
+    ],
+    'taxable': [
+        'taxable value', 'taxable amount', 'taxable amt', 'taxable',
+        'assessable value', 'assessable amount', 'basic amount', 'base amount',
+        'taxable val',
+    ],
+    'igst': ['igst', 'igst amount', 'igst amt', 'integrated gst', 'integrated tax'],
+    'cgst': ['cgst', 'cgst amount', 'cgst amt', 'central gst', 'central tax'],
+    'sgst': ['sgst', 'sgst amount', 'sgst amt', 'state gst', 'utgst', 'state tax', 'ut tax'],
+    'cess': ['cess', 'cess amount', 'cess amt', 'compensation cess'],
+    'total': [
+        'total', 'grand total', 'invoice amount', 'total amount', 'invoice value',
+        'bill amount', 'net amount', 'total value', 'invoice total', 'gross total',
+    ],
+    'vendor_name': [
+        'vendor name', 'supplier name', 'party name', 'party',
+        'vendor', 'supplier', 'counterparty', 'creditor name', 'seller name',
+        'party / supplier name', 'supplier / vendor name',
+        'particulars', 'narration', 'description', 'account', 'account name',
+        'ledger', 'ledger name', 'payee', 'paid to',
+    ],
 }
 
 
@@ -163,7 +191,7 @@ def _fuzzy_map_header(header: str) -> Optional[str]:
     best_score = 0
     for field, variants in _FUZZY_FIELDS.items():
         match = process.extractOne(normalized, variants, scorer=fuzz.ratio)
-        if match and match[1] > best_score and match[1] >= 75:
+        if match and match[1] > best_score and match[1] >= 65:
             best_score = match[1]
             best_field = field
     return best_field
@@ -246,22 +274,155 @@ def _row_dict(row: tuple, col_index: dict[str, int]) -> dict[str, Any]:
 
 
 def _check_required_cols(col_index: dict[str, int], file_path: Path) -> None:
-    required = {'vendor_gstin', 'invoice_number', 'date', 'taxable'}
+    # vendor_gstin is optional — engine Pass 3 handles no-GSTIN via vendor name fallback
+    required = {'invoice_number', 'date', 'taxable'}
     missing = required - col_index.keys()
     if missing:
         raise PRParseError(
             ErrorCode.PR_MISSING_REQUIRED_COLUMNS,
-            f'{file_path}: missing required columns: {missing}',
+            f'{file_path.name}: missing required columns: {missing}. '
+            f'Detected columns: {list(col_index.keys())}',
         )
+
+
+# ── Split-header merging ──────────────────────────────────────────────────────
+
+def _merge_split_header(row_a: tuple, row_b: tuple) -> tuple:
+    """Combine two rows where row_b fills in blanks/continuations of row_a.
+    E.g. row_a=['Taxable', 'SGST/', ...] + row_b=['Amount', 'UTGST', ...] →
+         ['Taxable Amount', 'SGST/UTGST', ...].
+    Only merges if row_b is mostly blank (≤40% of cells have values) —
+    a purely blank-sparse row is a header continuation, not a data row.
+    """
+    non_blank_b = sum(1 for c in row_b if c is not None and str(c).strip())
+    if non_blank_b == 0 or non_blank_b > max(1, len(row_b) * 0.4):
+        return row_a  # not a continuation row
+    merged: list[Any] = []
+    for a, b in zip(row_a, row_b):
+        a_s = str(a).strip() if a is not None else ''
+        b_s = str(b).strip() if b is not None else ''
+        if a_s and b_s:
+            merged.append(f'{a_s} {b_s}')
+        else:
+            merged.append(a_s or b_s or None)
+    # Pad if row_b is longer
+    merged.extend(row_b[len(row_a):])
+    return tuple(merged)
+
+
+# ── LLM column detection ──────────────────────────────────────────────────────
+
+_LLM_STANDARD_FIELDS = {
+    'date', 'vendor_name', 'vendor_gstin', 'invoice_number',
+    'taxable', 'igst', 'cgst', 'sgst', 'cess', 'total',
+}
+
+_AMOUNT_PATTERN = re.compile(r'^-?\d[\d,. ]*$')
+
+
+def _cell_type_hint(cell: Any) -> str:
+    """Return a type descriptor for LLM context. Never returns actual amounts."""
+    if cell is None:
+        return ''
+    if hasattr(cell, 'strftime'):
+        return '<date>'
+    s = str(cell).strip()
+    if not s:
+        return ''
+    if _AMOUNT_PATTERN.match(s.replace(',', '').replace(' ', '')):
+        return '<number>'
+    return s[:60]  # safe: text cells like column headers
+
+
+def _call_llm_column_detection(
+    sheet_previews: dict[str, list[tuple]],
+) -> Optional[tuple[str, int, dict[str, int]]]:
+    """Ask Gemini to identify header row and column→field mappings.
+
+    Only column headers and type hints (no actual amounts) are sent.
+    Returns (sheet_name, header_row_idx, col_index) or None on failure.
+    """
+    import json as _json
+    import os
+    api_key = os.environ.get('GSTIA_GOOGLE_API_KEY') or os.environ.get('GOOGLE_API_KEY')
+    if not api_key:
+        return None
+    try:
+        from langchain_google_genai import ChatGoogleGenerativeAI
+    except ImportError:
+        return None
+
+    sheet_blocks: list[str] = []
+    for sname, rows in sheet_previews.items():
+        lines = [f'Sheet "{sname}":']
+        for row_idx, row in enumerate(rows[:15]):
+            hints = [_cell_type_hint(c) for c in row]
+            non_empty = [h for h in hints if h]
+            if not non_empty:
+                continue
+            lines.append(f'  row {row_idx}: {hints}')
+        if len(lines) > 1:
+            sheet_blocks.append('\n'.join(lines))
+
+    if not sheet_blocks:
+        return None
+
+    prompt = (
+        'You are mapping an Indian purchase register (purchase book / voucher register) '
+        'Excel file to standard GST fields.\n\n'
+        'Below are the first rows of each sheet. '
+        '<number> means a numeric/amount cell. <date> means a date cell. '
+        'Text cells show their actual header text.\n\n'
+        + '\n\n'.join(sheet_blocks)
+        + '\n\n'
+        'Respond with JSON ONLY — no prose:\n'
+        '{\n'
+        '  "sheet_name": "<sheet with purchase data>",\n'
+        '  "header_row": <0-based index of main header row>,\n'
+        '  "data_start_row": <0-based index of first data row>,\n'
+        '  "column_map": { "<col_idx>": "<field>" }\n'
+        '}\n'
+        'Valid fields: date, vendor_name, vendor_gstin, invoice_number, '
+        'taxable, igst, cgst, sgst, cess, total.\n'
+        'Omit vendor_gstin if no GSTIN column exists.\n'
+        'Use the first of duplicate column names (e.g. two "Tax Amount" cols — pick the first).'
+    )
+
+    try:
+        client = ChatGoogleGenerativeAI(model='gemini-2.5-flash-lite', google_api_key=api_key)
+        response = client.invoke([{'role': 'user', 'content': prompt}])
+        text = getattr(response, 'content', str(response)).strip()
+        if text.startswith('```'):
+            text = '\n'.join(text.split('\n')[1:])
+            text = text.rsplit('```', 1)[0].strip()
+        data = _json.loads(text)
+        sname = data.get('sheet_name') or next(iter(sheet_previews))
+        header_row = int(data.get('header_row', 0))
+        col_map_raw: dict[str, str] = data.get('column_map') or {}
+        col_index: dict[str, int] = {}
+        for k, v in col_map_raw.items():
+            if v in _LLM_STANDARD_FIELDS:
+                col_index[v] = int(k)
+        if col_index:
+            return sname, header_row, col_index
+    except Exception:
+        pass
+    return None
 
 
 # ── Main parser ───────────────────────────────────────────────────────────────
 
-class PRParser(BaseParser):
-    """Parse purchase registers from 8 source systems.
 
-    Detection order: TALLY_ERP9 > TALLY_PRIME > BUSY > ZOHO >
-    QUICKBOOKS > MARG > MANUAL_EXCEL > CSV_GENERIC (by extension).
+class PRParser(BaseParser):
+    """Parse purchase registers from any source system.
+
+    Detection order (all sheets scanned):
+      1. Known ERP exact match (Tally/Busy/Zoho/QB/Marg)
+      2. Fuzzy: GSTIN + Invoice No
+      3. Fuzzy: GSTIN + Date
+      4. Fuzzy with split-header merge: Invoice No + Date (no GSTIN required)
+      5. GSTIN data scan: find GSTIN values in cells → row above is header
+      6. LLM fallback: Claude haiku maps arbitrary headers (numbers never sent)
     """
 
     def __init__(self, tenant_id: str, job_id: str) -> None:
@@ -276,8 +437,8 @@ class PRParser(BaseParser):
         if suffix == '.csv':
             return self._parse_csv(fp)
         elif suffix in ('.xlsx', '.xls'):
-            system, header_row_idx, header_row = self._detect_system(fp)
-            return self._parse_excel(fp, system, header_row_idx, header_row)
+            system, sheet_name, header_row_idx, header_row, llm_col_index = self._detect_system(fp)
+            return self._parse_excel(fp, system, sheet_name, header_row_idx, header_row, llm_col_index)
         else:
             raise PRParseError(
                 ErrorCode.PR_FORMAT_UNRECOGNISED,
@@ -289,49 +450,115 @@ class PRParser(BaseParser):
         fp = Path(file_path)
         if fp.suffix.lower() == '.csv':
             return SourceSystem.CSV_GENERIC
-        system, _, _ = self._detect_system(fp)
+        system, _, _, _, _ = self._detect_system(fp)
         return system
 
-    # ── Excel detection ───────────────────────────────────────────────────────
+    # ── Excel detection (all sheets, split-header aware, LLM fallback) ────────
 
     def _detect_system(
         self, file_path: Path
-    ) -> tuple[SourceSystem, int, tuple]:
-        """Load first ~15 rows to detect the source system.
+    ) -> tuple[SourceSystem, str, int, tuple, Optional[dict[str, int]]]:
+        """Scan ALL sheets and all detection strategies.
 
-        Returns (system, header_row_index, header_row_tuple).
+        Returns (system, sheet_name, header_row_idx, header_row, llm_col_index).
+        llm_col_index is non-None only when the LLM was used; callers must
+        prefer it over building col_index from header_row.
         """
         try:
             wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
         except Exception as exc:
             raise PRParseError(ErrorCode.PR_FORMAT_UNRECOGNISED, str(exc)) from exc
 
-        ws = wb.active
+        active_name = (wb.active.title if wb.active is not None
+                       else (wb.sheetnames[0] if wb.sheetnames else ''))
+        ordered = [active_name] + [s for s in wb.sheetnames if s != active_name]
 
-        preview_rows: list[tuple] = []
-        for i, row in enumerate(ws.iter_rows(values_only=True)):
-            preview_rows.append(row)
-            if i >= 14:
-                break
+        sheet_data: dict[str, list[tuple]] = {}
+        for sname in ordered:
+            try:
+                rows: list[tuple] = []
+                for i, row in enumerate(wb[sname].iter_rows(values_only=True)):
+                    rows.append(row)
+                    if i >= 49:
+                        break
+                sheet_data[sname] = rows
+            except Exception:
+                sheet_data[sname] = []
         wb.close()
 
-        # Try each known system in priority order
+        # Build augmented row set: originals + split-header merged pairs
+        def _candidate_rows(sname: str) -> list[tuple[int, tuple, bool]]:
+            """Yield (row_idx, row, is_merged) candidates for a sheet."""
+            rows = sheet_data[sname]
+            candidates = [(i, r, False) for i, r in enumerate(rows)]
+            for i in range(len(rows) - 1):
+                merged = _merge_split_header(rows[i], rows[i + 1])
+                if merged is not rows[i]:  # merging happened
+                    candidates.append((i, merged, True))
+            return candidates
+
+        # ── 1. Known ERP exact match ──────────────────────────────────────────
         for system in _DETECTION_ORDER:
             required = _DETECTION_COLS[system]
-            for row_idx, row in enumerate(preview_rows):
-                header_set = {str(c).strip() for c in row if c is not None}
-                if required <= header_set:
-                    return system, row_idx, row
+            for sname in ordered:
+                for row_idx, row, _ in _candidate_rows(sname):
+                    header_set = {str(c).strip() for c in row if c is not None}
+                    if required <= header_set:
+                        return system, sname, row_idx, row, None
 
-        # Fall back to fuzzy (Manual Excel): look for GSTIN + invoice_number match
-        for row_idx, row in enumerate(preview_rows):
-            col_index = _build_fuzzy_col_index(row)
-            if 'vendor_gstin' in col_index and 'invoice_number' in col_index:
-                return SourceSystem.MANUAL_EXCEL, row_idx, row
+        # ── 2. Fuzzy: GSTIN + invoice_number ─────────────────────────────────
+        for sname in ordered:
+            for row_idx, row, _ in _candidate_rows(sname):
+                ci = _build_fuzzy_col_index(row)
+                if 'vendor_gstin' in ci and 'invoice_number' in ci:
+                    return SourceSystem.MANUAL_EXCEL, sname, row_idx, row, None
+
+        # ── 3. Fuzzy: GSTIN + date ────────────────────────────────────────────
+        for sname in ordered:
+            for row_idx, row, _ in _candidate_rows(sname):
+                ci = _build_fuzzy_col_index(row)
+                if 'vendor_gstin' in ci and 'date' in ci:
+                    return SourceSystem.MANUAL_EXCEL, sname, row_idx, row, None
+
+        # ── 4. Fuzzy no-GSTIN: invoice_number + date (Tally voucher registers)
+        for sname in ordered:
+            for row_idx, row, _ in _candidate_rows(sname):
+                ci = _build_fuzzy_col_index(row)
+                if 'invoice_number' in ci and 'date' in ci and ('taxable' in ci or 'total' in ci):
+                    return SourceSystem.MANUAL_EXCEL, sname, row_idx, row, None
+
+        # ── 5. GSTIN data scan: row above a GSTIN-containing row ──────────────
+        for sname in ordered:
+            rows = sheet_data[sname]
+            for row_idx in range(1, len(rows)):
+                for cell in rows[row_idx]:
+                    if cell and _GSTIN_RE.match(str(cell).strip().upper()):
+                        header_row = rows[row_idx - 1]
+                        ci = _build_fuzzy_col_index(header_row)
+                        if ci:
+                            return SourceSystem.MANUAL_EXCEL, sname, row_idx - 1, header_row, None
+                        break
+
+        # ── 6. LLM fallback (column headers + type hints only, no amounts) ────
+        llm_result = _call_llm_column_detection(sheet_data)
+        if llm_result is not None:
+            llm_sname, llm_header_row, llm_col_index = llm_result
+            return SourceSystem.MANUAL_EXCEL, llm_sname, llm_header_row, (), llm_col_index
+
+        # ── Failed: build helpful error ───────────────────────────────────────
+        all_sheet_info = []
+        for sname in ordered:
+            for row in sheet_data[sname]:
+                cells = [str(c).strip() for c in row if c is not None and str(c).strip()]
+                if len(cells) >= 3:
+                    all_sheet_info.append(f'{sname}: {cells[:8]}')
+                    break
 
         raise PRParseError(
             ErrorCode.PR_FORMAT_UNRECOGNISED,
-            f'Cannot detect source system for: {file_path}',
+            f'Cannot detect source system in {file_path.name}. '
+            f'Sheets: {list(ordered)}. Headers: {all_sheet_info or "none"}. '
+            f'Add an "Invoice No" and "Date" column to the purchase register.',
         )
 
     # ── Excel parsing ─────────────────────────────────────────────────────────
@@ -340,10 +567,14 @@ class PRParser(BaseParser):
         self,
         file_path: Path,
         system: SourceSystem,
+        sheet_name: str,
         header_row_idx: int,
         header_row: tuple,
+        llm_col_index: Optional[dict[str, int]],
     ) -> list[InvoiceRecord]:
-        if system == SourceSystem.MANUAL_EXCEL:
+        if llm_col_index is not None:
+            col_index = llm_col_index
+        elif system == SourceSystem.MANUAL_EXCEL:
             col_index = _build_fuzzy_col_index(header_row)
         else:
             col_index = _build_col_index(header_row, _COL_ALIASES[system])
@@ -351,23 +582,27 @@ class PRParser(BaseParser):
         _check_required_cols(col_index, file_path)
 
         wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
-        ws = wb.active
+        ws = wb[sheet_name]
         records: list[InvoiceRecord] = []
 
         for absolute_idx, row in enumerate(ws.iter_rows(values_only=True)):
             if absolute_idx <= header_row_idx:
-                continue  # skip title + header rows
+                continue  # skip title/header rows
             rd = _row_dict(row, col_index)
 
             # System-specific row-skip logic
-            if system == SourceSystem.TALLY_ERP9 and _is_tally_total_row(rd):
-                continue
-            if system == SourceSystem.TALLY_PRIME and _is_tally_total_row(rd):
+            if system in (SourceSystem.TALLY_ERP9, SourceSystem.TALLY_PRIME) and _is_tally_total_row(rd):
                 continue
             if system == SourceSystem.BUSY and _is_busy_summary_row(rd):
                 continue
 
-            # Skip blank rows (all fields None)
+            # Skip summary/total rows: blank invoice_number + non-blank vendor_name saying "Total"
+            vendor_name_val = _str(rd.get('vendor_name', ''))
+            inv_num_val = _str(rd.get('invoice_number', ''))
+            if not inv_num_val and 'total' in vendor_name_val.lower():
+                continue
+
+            # Skip blank rows
             if all(v is None for v in rd.values()):
                 continue
 
@@ -463,6 +698,7 @@ class PRParser(BaseParser):
         self._row_counter += 1
         rk = f'raw:{self._tenant_id}:{self._job_id}:PR:{self._row_counter}'
 
+        vendor_name = _str(rd.get('vendor_name')) or None
         return InvoiceRecord(
             source='purchase_register',
             vendor_gstin=gstin,
@@ -480,5 +716,6 @@ class PRParser(BaseParser):
             itc_available=True,
             itc_eligible_amount=total_tax,
             is_reverse_charge=False,
+            vendor_name=vendor_name,
             raw_source_key=rk,
         )

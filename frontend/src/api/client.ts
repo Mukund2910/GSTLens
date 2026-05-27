@@ -27,10 +27,21 @@ apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) =>
 // Map HTTP errors to user-readable messages
 apiClient.interceptors.response.use(
   (res: AxiosResponse) => res,
-  (err: AxiosError<{ detail?: string; error_code?: string }>) => {
-    const code    = err.response?.data?.error_code
-    const detail  = err.response?.data?.detail
-    const message = code ? getErrorMessage(code) : (detail ?? 'An unexpected error occurred.')
+  (err: AxiosError<{ detail?: unknown; error_code?: string }>) => {
+    const code   = err.response?.data?.error_code as string | undefined
+    const raw    = err.response?.data?.detail
+    const detail = typeof raw === 'string'
+      ? raw
+      : Array.isArray(raw)
+        ? raw.map((e: { msg?: string }) => e?.msg ?? JSON.stringify(e)).join('; ')
+        : raw != null
+          ? JSON.stringify(raw)
+          : null
+    const status  = err.response?.status
+    const fallback = err.response
+      ? `Server error ${status}: ${JSON.stringify(err.response.data).slice(0, 200)}`
+      : `Network error: ${err.message}`
+    const message = code ? getErrorMessage(code) : (detail ?? fallback)
     return Promise.reject(new Error(message))
   },
 )

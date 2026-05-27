@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Optional, Union
@@ -13,6 +14,29 @@ from gst_ia_core.models.vendor import RiskTier, VendorRiskScore, VendorSummary
 
 
 # ─── Sub-models used inside task results ─────────────────────────────────────
+
+class CDNRNote(BaseModel):
+    """A single credit or debit note from GSTR-2B, surfaced separately from B2B matches."""
+    supplier_gstin: str
+    supplier_name: str
+    note_number: str
+    note_date: date
+    note_type: Literal['CREDIT', 'DEBIT']
+    taxable_value: Decimal
+    igst: Decimal
+    cgst: Decimal
+    sgst: Decimal
+    itc_impact: Decimal  # negative = ITC reduced (credit note), positive = ITC added (debit note)
+
+
+class AnomalyFlag(BaseModel):
+    """A compliance anomaly detected during reconciliation."""
+    anomaly_type: str   # LATE_FILER | BULK_FILING | DUPLICATE_INV | OUT_OF_PERIOD | GSTIN_CHECKSUM
+    severity: Literal['HIGH', 'MEDIUM', 'LOW']
+    supplier_gstin: Optional[str] = None
+    supplier_name: Optional[str] = None
+    invoice_number: Optional[str] = None
+    description: str
 
 class FilingDiscrepancy(BaseModel):
     field: str
@@ -66,12 +90,16 @@ class ReconcileResult(BaseModel):
     duplicate_in_pr_count: int
     total_pr_invoices: int
     total_2b_invoices: int
-    itc_safe_inr: Decimal
+    itc_safe_inr: Decimal          # confirmed ITC net of CDNR adjustments
     itc_at_risk_inr: Decimal
     itc_pending_confirmation_inr: Decimal
+    itc_blocked_inr: Decimal = Decimal('0')   # ITC_BLOCKED invoices (POS mismatch etc.)
+    cdnr_net_inr: Decimal = Decimal('0')      # net CDNR impact (negative = credit notes)
     rcm_liability_inr: Decimal
     vendor_summary: list[VendorSummary]
     parsing_warnings: list[str]
+    cdnr_notes: list[CDNRNote] = []           # all credit/debit notes from GSTR-2B
+    anomaly_log: list[AnomalyFlag] = []       # compliance anomalies detected
     vendor_messages: list[VendorMessage] = []
     itc_block_summary: list[ITCBlockSummaryItem] = []
 

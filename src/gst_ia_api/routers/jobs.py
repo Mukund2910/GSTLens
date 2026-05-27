@@ -1,20 +1,20 @@
 """FastAPI router for analysis job submission and status polling.
 
 Endpoints:
-  POST /jobs         — submit a job (idempotency check, Celery enqueue)
+  POST /jobs         — submit a job (idempotency check, BackgroundTask enqueue)
   GET  /jobs/{id}    — poll job status and retrieve result
 
 Tenant isolation: GET /jobs/{id} returns 403 if the JWT tenant_id does not match
-the job's owning tenant_id. This enforces isolation at the API layer independent
-of the DB RLS layer.
+the job's owning tenant_id.
 """
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from pydantic import BaseModel
 
 from gst_ia_api.metrics import jobs_total, queue_depth
@@ -27,19 +27,22 @@ _JOB_EXPIRE_DAYS = 30
 # ── Request / Response schemas ─────────────────────────────────────────────────
 
 class JobRequest(BaseModel):
-    tenant_id:       str
+    tenant_id:       Optional[str] = None  # overridden by JWT when middleware is active
     client_id:       str
     task_type:       str
     period:          Optional[str] = None  # MMYYYY
-    gstr2b_key:      Optional[str] = None  # S3 key
-    pr_key:          Optional[str] = None  # S3 key
-    notice_key:      Optional[str] = None  # S3 key for notice PDFs
+    gstr2b_key:      Optional[str] = None
+    pr_key:          Optional[str] = None
+    notice_key:      Optional[str] = None
     idempotency_key: Optional[str] = None
 
 
 class JobResponse(BaseModel):
     job_id:        str
     status:        str
+    task_type:     str = ''
+    client_id:     str = ''
+    period:        Optional[str] = None
     deduplicated:  bool = False
     created_at:    str
     result:        Optional[dict] = None
@@ -47,126 +50,325 @@ class JobResponse(BaseModel):
     error_message: Optional[str] = None
 
 
-# ── In-memory job store (replaced by DB in full deployment) ───────────────────
-
-_jobs: dict[str, dict] = {}
-_idempotency_index: dict[str, str] = {}  # idempotency_key → job_id
-
+# ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _jwt_tenant(request: Request) -> Optional[str]:
-    """Extract tenant_id from JWT middleware state (None if not set)."""
     return getattr(request.state, 'tenant_id', None)
 
 
-@router.post('', response_model=JobResponse, status_code=status.HTTP_202_ACCEPTED)
-def submit_job(req: JobRequest, request: Request) -> JobResponse:
-    """Submit an analysis job.
+def _to_uuid(s: str) -> uuid.UUID:
+    """Convert any string to a UUID — pass-through for valid UUIDs, uuid5 otherwise."""
+    try:
+        return uuid.UUID(s)
+    except ValueError:
+        return uuid.uuid5(uuid.NAMESPACE_URL, s)
 
-    The owning tenant is the tenant_id from the JWT (if middleware is active)
-    or the body tenant_id (dev/test mode without middleware).
 
-    If an ``idempotency_key`` is provided and a matching non-expired job exists
-    for the same tenant, returns the existing job with ``deduplicated=True``.
+def _normalize_match_result(m: dict) -> dict:
+    """Flatten a Python MatchResult dict to the flat structure the frontend table expects."""
+    pr_ref = m.get('pr_ref') or {}
+    gstr2b_ref = m.get('gstr2b_ref') or {}
+    invoice_number = pr_ref.get('invoice_number') or gstr2b_ref.get('invoice_number') or ''
+    vendor_gstin   = pr_ref.get('vendor_gstin')   or gstr2b_ref.get('vendor_gstin')   or ''
+    invoice_date   = str(pr_ref.get('invoice_date') or gstr2b_ref.get('invoice_date') or '')
+    total_value    = str(pr_ref.get('total_value') or gstr2b_ref.get('total_value') or '0')
+    # vendor_name: prefer MatchResult.vendor_name, then gstr2b_ref (has trade name from GSTN), then pr_ref
+    vendor_name = (
+        m.get('vendor_name')
+        or gstr2b_ref.get('vendor_name')
+        or pr_ref.get('vendor_name')
+        or ''
+    )
+    # itc_impact: for MATCHED/FUZZY_MATCH show confirmed ITC; for PROBABLE_MATCH show pending; else at_risk
+    status = m.get('match_status', '')
+    if status in ('MATCHED', 'FUZZY_MATCH'):
+        itc_impact = str(m.get('itc_confirmed', '0'))
+    elif status == 'PROBABLE_MATCH':
+        itc_impact = str(m.get('itc_pending_confirmation', '0'))
+    else:
+        itc_impact = str(m.get('itc_at_risk', '0'))
+    return {
+        'match_status':        status,
+        'invoice_number':      invoice_number,
+        'vendor_name':         vendor_name,
+        'vendor_gstin':        vendor_gstin,
+        'invoice_date':        invoice_date,
+        'taxable_value':       '0',
+        'total_tax':           '0',
+        'total_value':         total_value,
+        'itc_impact':          itc_impact,
+        'mismatch_details':    [],
+        'mismatch_explanation': None,
+        'vendor_risk_tier':    None,
+        'vendor_filing_history': [],
+    }
+
+
+def _normalize_result_for_api(raw: dict) -> dict:
+    """Flatten the outer AnalysisResult wrapper into the flat structure the frontend expects.
+
+    The pipeline stores the full AnalysisResult wrapper.  The frontend was designed to receive
+    the inner task_result merged with top-level metadata (summary, action_items, confidence).
+    This function bridges the gap so old and new DB rows are both handled correctly.
     """
-    # JWT tenant overrides body tenant when middleware is active
-    owner_tenant = _jwt_tenant(request) or req.tenant_id
+    if 'task_result' not in raw:
+        # Already in flat format or unknown structure — return as-is
+        return raw
 
-    # Idempotency check (scoped to owner_tenant)
-    if req.idempotency_key and req.idempotency_key in _idempotency_index:
-        existing_id  = _idempotency_index[req.idempotency_key]
-        existing_job = _jobs.get(existing_id)
-        if existing_job and existing_job['tenant_id'] == owner_tenant:
-            expires_at = datetime.fromisoformat(existing_job['expires_at'])
-            if expires_at > datetime.now(timezone.utc):
+    task_result = raw.get('task_result') or {}
+    cb = raw.get('confidence_breakdown') or {}
+
+    def _f(v) -> float:  # safe Decimal-string-or-float → float
+        try:
+            return float(str(v)) if v is not None else 0.0
+        except (ValueError, TypeError):
+            return 0.0
+
+    confidence = {
+        'level': str(raw.get('confidence_level', 'low') or 'low').lower(),
+        'score': int(cb.get('score', 0) or 0),
+        'breakdown': {
+            'match_rate_pct':     _f(cb.get('match_rate_pct', 0)),
+            'probable_match_pct': _f(cb.get('probable_match_pct', 0)),
+            'layer1_passed':      bool(cb.get('layer1_passed', False)),
+            'layer2_score':       round(_f(cb.get('layer2_score', 0)) * 100),  # 0–1 → 0–100
+            'layer3_passed':      bool(cb.get('layer3_passed', False)),
+            'data_presence_issues': cb.get('data_presence_issues') or [],
+            'reviewer_notes':     cb.get('reviewer_notes'),
+            'requires_ca_review': bool(cb.get('requires_ca_review', False)),
+        },
+    }
+
+    output: dict = {
+        **task_result,
+        'task_type':         task_result.get('task_type') or raw.get('task', ''),
+        'summary':           raw.get('summary', ''),
+        'action_items':      raw.get('action_items') or [],
+        'requires_ca_review': bool(raw.get('requires_ca_review', False)),
+        'confidence':        confidence,
+    }
+
+    task_type = output.get('task_type', '')
+
+    if task_type == 'GSTR2B_RECONCILE':
+        output['total_invoices'] = task_result.get('total_pr_invoices', 0)
+        output['vendor_risk_scores'] = [
+            {
+                'vendor_name':     v.get('vendor_name') or '',
+                'vendor_gstin':    v.get('vendor_gstin', ''),
+                'risk_tier':       v.get('risk_tier', 'LOW'),
+                'match_rate_pct':  _f(v.get('match_rate_pct', 0)),
+                'months_analysed': int(v.get('invoice_count', 0) or 0),
+                'itc_at_risk_inr': str(v.get('itc_at_risk_inr', '0')),
+                'filing_history':  [],
+            }
+            for v in (task_result.get('vendor_summary') or [])
+        ]
+        output['match_results'] = [
+            _normalize_match_result(m)
+            for m in (task_result.get('match_results') or [])
+        ]
+        output['itc_block_explanations'] = task_result.get('itc_block_summary') or []
+
+    return output
+
+
+def _job_to_response(job: object, include_result: bool = True) -> JobResponse:
+    from gst_ia_api.db.models import AnalysisJob
+    j: AnalysisJob = job  # type: ignore[assignment]
+    raw = json.loads(j.result_json_enc) if (include_result and j.result_json_enc) else None
+    result = _normalize_result_for_api(raw) if raw else None
+    return JobResponse(
+        job_id=str(j.id),
+        status=j.status,
+        task_type=j.task_type or '',
+        client_id=str(j.client_id) if j.client_id else '',
+        deduplicated=bool(j.deduplicated),
+        created_at=j.created_at.isoformat() if j.created_at else '',
+        result=result,
+        error_code=j.error_code,
+        error_message=j.error_message,
+    )
+
+
+# ── Endpoints ─────────────────────────────────────────────────────────────────
+
+@router.post('', response_model=JobResponse, status_code=status.HTTP_202_ACCEPTED)
+async def submit_job(req: JobRequest, request: Request, background_tasks: BackgroundTasks) -> JobResponse:
+    from gst_ia_api.db.session import get_write_session
+    from gst_ia_api.db.models import AnalysisJob
+    from sqlalchemy import select
+
+    owner_tenant = _jwt_tenant(request) or req.tenant_id or 'anonymous'
+    tenant_uuid = _to_uuid(owner_tenant)
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(days=_JOB_EXPIRE_DAYS)
+
+    # Idempotency check
+    if req.idempotency_key:
+        async with get_write_session() as session:
+            result = await session.execute(
+                select(AnalysisJob).where(
+                    AnalysisJob.idempotency_key == req.idempotency_key,
+                    AnalysisJob.tenant_id == tenant_uuid,
+                    AnalysisJob.expires_at > now,
+                )
+            )
+            existing = result.scalar_one_or_none()
+            if existing:
                 return JobResponse(
-                    job_id=existing_id,
-                    status=existing_job['status'],
+                    job_id=str(existing.id),
+                    status=existing.status,
                     deduplicated=True,
-                    created_at=existing_job['created_at'],
-                    result=existing_job.get('result'),
+                    created_at=existing.created_at.isoformat() if existing.created_at else '',
+                    result=json.loads(existing.result_json_enc) if existing.result_json_enc else None,
                 )
 
-    # Create new job
-    job_id     = str(uuid.uuid4())
-    created_at = datetime.now(timezone.utc)
-    expires_at = created_at + timedelta(days=_JOB_EXPIRE_DAYS)
-
-    job = {
-        'job_id':          job_id,
-        'tenant_id':       owner_tenant,
-        'client_id':       req.client_id,
-        'task_type':       req.task_type,
-        'status':          'queued',
-        'deduplicated':    False,
-        'idempotency_key': req.idempotency_key,
-        'created_at':      created_at.isoformat(),
-        'expires_at':      expires_at.isoformat(),
-        'result':          None,
-        'error_code':      None,
-        'error_message':   None,
-    }
-    _jobs[job_id] = job
-
-    if req.idempotency_key:
-        _idempotency_index[req.idempotency_key] = job_id
+    job_id = str(uuid.uuid4())
+    async with get_write_session() as session:
+        job = AnalysisJob(
+            id=uuid.UUID(job_id),
+            tenant_id=tenant_uuid,
+            client_id=_to_uuid(req.client_id),
+            task_type=req.task_type,
+            status='queued',
+            idempotency_key=req.idempotency_key,
+            expires_at=expires_at,
+        )
+        session.add(job)
+        await session.commit()
 
     tenant_plan = getattr(request.state, 'plan', 'starter')
     jobs_total.labels(task=req.task_type, status='queued', tenant_plan=tenant_plan).inc()
-    queue_depth.set(len([j for j in _jobs.values() if j['status'] == 'queued']))
+    queue_depth.set(0)  # approximate; full count would require a DB query
 
-    try:
-        from gst_ia_worker.tasks import analyse_document
-        analyse_document.delay(job_id, req.model_dump())
-    except Exception:
-        pass  # Celery not running in test/dev mode
+    from gst_ia_worker.tasks import analyse_document
+    background_tasks.add_task(analyse_document, job_id, req.model_dump())
 
     return JobResponse(
         job_id=job_id,
         status='queued',
         deduplicated=False,
-        created_at=created_at.isoformat(),
+        created_at=now.isoformat(),
     )
 
 
-@router.get('/{job_id}', response_model=JobResponse)
-def get_job(job_id: str, request: Request) -> JobResponse:
-    """Poll the status of a previously submitted job.
+@router.get('', response_model=list[JobResponse])
+async def list_jobs(
+    request: Request,
+    task_type: Optional[str] = None,
+    status_filter: Optional[str] = None,
+) -> list[JobResponse]:
+    from gst_ia_api.db.session import get_write_session
+    from gst_ia_api.db.models import AnalysisJob
+    from sqlalchemy import select
 
-    Returns 403 if the requesting tenant (from JWT) does not own the job.
-    Returns 404 if the job does not exist.
-    """
-    job = _jobs.get(job_id)
+    tenant_str = _jwt_tenant(request)
+    if not tenant_str:
+        return []
+
+    tenant_uuid = _to_uuid(tenant_str)
+
+    async with get_write_session() as session:
+        q = select(AnalysisJob).where(AnalysisJob.tenant_id == tenant_uuid)
+        if task_type:
+            q = q.where(AnalysisJob.task_type == task_type)
+        if status_filter:
+            q = q.where(AnalysisJob.status == status_filter)
+        q = q.order_by(AnalysisJob.created_at.desc()).limit(200)
+        result = await session.execute(q)
+        jobs = result.scalars().all()
+
+    return [_job_to_response(j, include_result=False) for j in jobs]
+
+
+@router.get('/{job_id}', response_model=JobResponse)
+async def get_job(job_id: str, request: Request) -> JobResponse:
+    from gst_ia_api.db.session import get_write_session
+    from gst_ia_api.db.models import AnalysisJob
+    from sqlalchemy import select
+
+    try:
+        job_uuid = uuid.UUID(job_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f'Job {job_id!r} not found')
+
+    async with get_write_session() as session:
+        result = await session.execute(select(AnalysisJob).where(AnalysisJob.id == job_uuid))
+        job = result.scalar_one_or_none()
+
     if not job:
         raise HTTPException(status_code=404, detail=f'Job {job_id!r} not found')
 
     requesting_tenant = _jwt_tenant(request)
-    if requesting_tenant and job['tenant_id'] != requesting_tenant:
-        raise HTTPException(
-            status_code=403,
-            detail='Access denied — job belongs to a different tenant',
-        )
+    if requesting_tenant and str(job.tenant_id) != requesting_tenant:
+        raise HTTPException(status_code=403, detail='Access denied — job belongs to a different tenant')
 
-    return JobResponse(
-        job_id=job['job_id'],
-        status=job['status'],
-        deduplicated=job.get('deduplicated', False),
-        created_at=job['created_at'],
-        result=job.get('result'),
-        error_code=job.get('error_code'),
-        error_message=job.get('error_message'),
-    )
+    return _job_to_response(job)
 
+
+@router.delete('/{job_id}', status_code=status.HTTP_204_NO_CONTENT)
+async def delete_job(job_id: str, request: Request) -> None:
+    from gst_ia_api.db.session import get_write_session
+    from gst_ia_api.db.models import AnalysisJob
+    from sqlalchemy import select
+
+    try:
+        job_uuid = uuid.UUID(job_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f'Job {job_id!r} not found')
+
+    async with get_write_session() as session:
+        result = await session.execute(select(AnalysisJob).where(AnalysisJob.id == job_uuid))
+        job = result.scalar_one_or_none()
+
+        if not job:
+            return  # already gone — idempotent
+
+        requesting_tenant = _jwt_tenant(request)
+        if requesting_tenant and str(job.tenant_id) != requesting_tenant:
+            raise HTTPException(status_code=403, detail='Access denied')
+
+        await session.delete(job)
+        await session.commit()
+
+
+# ── Internal update (called from BackgroundTask thread) ───────────────────────
 
 def _update_job(job_id: str, **kwargs: object) -> None:
-    """Internal helper used by Celery task to update job state."""
-    if job_id in _jobs:
-        _jobs[job_id].update(kwargs)
-        new_status = str(kwargs.get('status', ''))
-        if new_status in ('complete', 'failed'):
-            job = _jobs[job_id]
-            jobs_total.labels(
-                task=job.get('task_type', 'unknown'),
-                status=new_status,
-                tenant_plan='unknown',
-            ).inc()
-            queue_depth.set(len([j for j in _jobs.values() if j['status'] == 'queued']))
+    """Update job state in DB — safe to call from a sync background thread."""
+    from gst_ia_api.db.session import get_sync_session
+    from gst_ia_api.db.models import AnalysisJob
+
+    try:
+        job_uuid = uuid.UUID(job_id)
+    except ValueError:
+        return
+
+    with get_sync_session() as session:
+        job: AnalysisJob | None = session.get(AnalysisJob, job_uuid)
+        if job is None:
+            return
+
+        new_status = kwargs.get('status')
+        if new_status is not None:
+            job.status = str(new_status)
+
+        result_data = kwargs.get('result')
+        if result_data is not None:
+            job.result_json_enc = json.dumps(result_data)
+
+        error_code = kwargs.get('error_code')
+        if error_code is not None:
+            job.error_code = str(error_code)
+
+        error_message = kwargs.get('error_message')
+        if error_message is not None:
+            job.error_message = str(error_message)
+
+    if new_status in ('complete', 'failed'):
+        jobs_total.labels(
+            task='unknown',
+            status=str(new_status),
+            tenant_plan='unknown',
+        ).inc()

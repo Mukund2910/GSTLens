@@ -90,7 +90,10 @@ export async function getJobHistory(filters?: {
     if (filters?.status) jobs = jobs.filter((j) => j.status === filters.status)
     return jobs.sort((a, b) => b.created_at.localeCompare(a.created_at))
   }
-  const res = await apiClient.get<Job[]>('/jobs', { params: filters })
+  const params: Record<string, string> = {}
+  if (filters?.task_type) params.task_type = filters.task_type
+  if (filters?.status) params.status_filter = filters.status
+  const res = await apiClient.get<Job[]>('/jobs', { params })
   return res.data
 }
 
@@ -105,20 +108,19 @@ export async function markNoticeOutcome(
 
 export async function uploadFile(
   file: File,
-  fileType: string,
+  _fileType: string,
   tenantId: string,
   clientId: string,
+  uploadId: string,
 ): Promise<{ s3_key: string; filename: string }> {
   if (isMock) {
     await sleep(800)
-    return { s3_key: `uploads/${tenantId}/${clientId}/${crypto.randomUUID()}`, filename: file.name }
+    return { s3_key: `uploads/${tenantId}/${clientId}/${uploadId}/${file.name}`, filename: file.name }
   }
   const form = new FormData()
   form.append('file', file)
-  form.append('tenant_id', tenantId)
-  form.append('client_id', clientId)
-  form.append('file_type', fileType)
-  const res = await apiClient.post<{ s3_key: string; filename: string }>('/uploads', form, {
+  const url = `/uploads?tenant_id=${encodeURIComponent(tenantId)}&client_id=${encodeURIComponent(clientId)}&job_id=${encodeURIComponent(uploadId)}`
+  const res = await apiClient.post<{ s3_key: string; filename: string }>(url, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
   return res.data
@@ -148,4 +150,21 @@ export async function listWebhooks(): Promise<WebhookRegistration[]> {
 export async function deleteWebhook(webhookId: string): Promise<void> {
   if (isMock) return
   await apiClient.delete(`/webhooks/${webhookId}`)
+}
+
+export async function cancelJob(jobId: string): Promise<void> {
+  if (isMock) {
+    const job = mockJobs.get(jobId)
+    if (job) job.status = 'cancelled' as JobStatus
+    return
+  }
+  await apiClient.delete(`/jobs/${jobId}`)
+}
+
+export async function deleteJob(jobId: string): Promise<void> {
+  if (isMock) {
+    mockJobs.delete(jobId)
+    return
+  }
+  await apiClient.delete(`/jobs/${jobId}`)
 }

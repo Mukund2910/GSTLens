@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { Plus, ArrowLeft } from 'lucide-react'
-import { subscribeToClients, subscribeToJobStatuses, softDeleteClient } from '@/lib/firestore'
+import { subscribeToClients, subscribeToJobStatuses, softDeleteClient, setJobStatus, patchJobStatus, deleteJobStatus } from '@/lib/firestore'
 import type { FirestoreClient, FirestoreJobStatus } from '@/lib/firestore'
 import { useAuthStore } from '@/stores/authStore'
 import { ClientHeader } from '@/components/clients/ClientHeader'
 import { NewAnalysisModal } from '@/components/jobs/NewAnalysisModal'
 import { JobCard } from '@/components/jobs/JobCard'
 import { JobStatusPoller } from '@/components/shared/JobStatusPoller'
+import { deleteJob } from '@/api/jobs'
 import type { Job } from '@/api/types'
 import type { TaskType } from '@/api/types'
 
@@ -20,7 +21,6 @@ export function ClientWorkspace() {
   const [jobStatuses,  setJobStatuses]  = useState<FirestoreJobStatus[]>([])
   const [showModal,    setShowModal]    = useState(false)
   const [activeJobId,  setActiveJobId]  = useState<string | null>(null)
-  const [activeTask,   setActiveTask]   = useState<TaskType | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
 
   // Subscribe to client metadata
@@ -41,15 +41,49 @@ export function ClientWorkspace() {
 
   function handleJobSubmitted(jobId: string, taskType: TaskType) {
     setActiveJobId(jobId)
-    setActiveTask(taskType)
+    if (user && clientId) {
+      const now = new Date().toISOString()
+      setJobStatus(user.uid, {
+        job_id: jobId, client_id: clientId, status: 'queued',
+        task_type: taskType, period: null, itc_at_risk: null,
+        confidence: null, created_at: now, updated_at: now,
+      })
+    }
   }
 
   function handleJobPolled(job: Job) {
-    // When backend poller says complete, clear the active poller
     if (job.status === 'complete' || job.status === 'failed') {
       setActiveJobId(null)
-      setActiveTask(null)
+      if (user && clientId) {
+        const r = job.result as unknown as Record<string, unknown> | undefined
+        const itcAtRisk = r?.itc_at_risk_inr != null ? String(r.itc_at_risk_inr) : null
+        const confidence = r?.confidence != null
+          ? String((r.confidence as Record<string, unknown>)?.level ?? '').toUpperCase() || null
+          : null
+        patchJobStatus(user.uid, job.job_id, {
+          status: job.status as 'complete' | 'failed',
+          period: job.period ?? null,
+          result: r ?? null,
+          itc_at_risk: itcAtRisk,
+          confidence,
+          error_message: job.error_message ?? null,
+        })
+      }
     }
+  }
+
+  async function handleCancelJob(jobId: string) {
+    if (jobId === activeJobId) setActiveJobId(null)
+    if (user && clientId) {
+      await patchJobStatus(user.uid, jobId, { status: 'cancelled' })
+    }
+  }
+
+  async function handleDeleteJob(jobId: string) {
+    if (user) {
+      await deleteJobStatus(user.uid, jobId)
+    }
+    try { await deleteJob(jobId) } catch { /* already gone */ }
   }
 
   async function handleDeleteClient() {
@@ -113,7 +147,13 @@ export function ClientWorkspace() {
         <JobStatusPoller
           jobId={activeJobId}
           onComplete={handleJobPolled}
-          onError={() => { setActiveJobId(null); setActiveTask(null) }}
+          onCancel={() => handleCancelJob(activeJobId)}
+          onError={(_msg) => {
+            setActiveJobId(null)
+            if (user && clientId) {
+              patchJobStatus(user.uid, activeJobId, { status: 'failed' })
+            }
+          }}
         />
       )}
 
@@ -131,7 +171,7 @@ export function ClientWorkspace() {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {jobStatuses.map((job) => (
-            <JobCard key={job.job_id} jobStatus={job} />
+            <JobCard key={job.job_id} jobStatus={job} onCancel={handleCancelJob} onDelete={handleDeleteJob} />
           ))}
         </div>
       )}

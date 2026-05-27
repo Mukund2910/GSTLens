@@ -19,9 +19,27 @@ Endpoints summary:
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Response
+
+def _load_dotenv() -> None:
+    """Load .env into os.environ for local dev (no-op if file absent or vars already set)."""
+    root = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', '.env'))
+    if not os.path.exists(root):
+        return
+    with open(root, encoding='utf-8-sig') as fh:
+        for raw in fh:
+            line = raw.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, _, val = line.partition('=')
+            os.environ.setdefault(key.strip(), val.strip())
+
+
+_load_dotenv()
+
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 

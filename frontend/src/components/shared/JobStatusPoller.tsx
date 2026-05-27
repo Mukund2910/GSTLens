@@ -1,8 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { CheckCircle, AlertCircle, Loader } from 'lucide-react'
-import { pollJobStatus } from '@/api/jobs'
+import { pollJobStatus, cancelJob } from '@/api/jobs'
 import { POLL_INTERVAL_MS, POLL_TIMEOUT_MS } from '@/utils/constants'
-import { getErrorMessage } from '@/utils/errorMessages'
 import type { Job } from '@/api/types'
 
 const STAGES = [
@@ -17,12 +16,14 @@ interface Props {
   jobId: string
   onComplete: (job: Job) => void
   onError: (message: string) => void
+  onCancel?: () => void
 }
 
-export function JobStatusPoller({ jobId, onComplete, onError }: Props) {
-  const [stage, setStage] = useState(0)
-  const [timedOut, setTimedOut] = useState(false)
-  const startTime = useRef(Date.now())
+export function JobStatusPoller({ jobId, onComplete, onError, onCancel }: Props) {
+  const [stage,      setStage]      = useState(0)
+  const [timedOut,   setTimedOut]   = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const startTime  = useRef(Date.now())
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
@@ -48,8 +49,12 @@ export function JobStatusPoller({ jobId, onComplete, onError }: Props) {
 
         if (job.status === 'failed') {
           clearInterval(intervalRef.current!)
-          const msg = job.error_code ? getErrorMessage(job.error_code) : 'The analysis job failed. Please try again.'
-          onError(msg)
+          onComplete(job)  // routes through handleJobPolled so error_message is saved to Firestore
+        }
+
+        if (job.status === 'cancelled') {
+          clearInterval(intervalRef.current!)
+          onCancel?.()
         }
       } catch (err) {
         // Keep polling on transient errors
@@ -126,9 +131,29 @@ export function JobStatusPoller({ jobId, onComplete, onError }: Props) {
               }}
             />
           </div>
-          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', marginTop: '8px' }}>
-            Results are typically ready in 20–45 seconds
-          </p>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '8px' }}>
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>
+              Results are typically ready in 20–45 seconds
+            </p>
+            {onCancel && (
+              <button
+                disabled={cancelling}
+                onClick={async () => {
+                  setCancelling(true)
+                  try {
+                    clearInterval(intervalRef.current!)
+                    await cancelJob(jobId)
+                    onCancel()
+                  } catch {
+                    setCancelling(false)
+                  }
+                }}
+                style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', background: 'none', border: 'none', cursor: cancelling ? 'default' : 'pointer', textDecoration: 'underline', opacity: cancelling ? 0.5 : 1 }}
+              >
+                {cancelling ? 'Cancelling…' : 'Cancel analysis'}
+              </button>
+            )}
+          </div>
         </div>
       )}
 

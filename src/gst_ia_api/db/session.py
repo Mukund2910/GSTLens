@@ -116,3 +116,51 @@ def build_rls_sql(tenant_id: str) -> str:
     Exposed for unit-testing without a live DB connection.
     """
     return f"SET LOCAL app.tenant_id = '{tenant_id}'"
+
+
+# ── Synchronous session (for BackgroundTask threads) ──────────────────────────
+
+from contextlib import contextmanager
+from typing import Iterator
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+_sync_factory_inst: Optional[sessionmaker] = None  # type: ignore[type-arg]
+
+
+def _sync_url(url: str) -> str:
+    url = url.replace('postgresql+asyncpg://', 'postgresql+psycopg2://')
+    url = url.replace('?ssl=require', '?sslmode=require')
+    url = url.replace('&ssl=require', '&sslmode=require')
+    url = url.replace('?ssl=true', '?sslmode=require')
+    url = url.replace('&ssl=true', '&sslmode=require')
+    return url
+
+
+def _sync_factory() -> sessionmaker:  # type: ignore[type-arg]
+    global _sync_factory_inst
+    if _sync_factory_inst is None:
+        s = _get_settings()
+        engine = create_engine(
+            _sync_url(s.database_url),
+            pool_size=5,
+            pool_pre_ping=True,
+        )
+        _sync_factory_inst = sessionmaker(engine, expire_on_commit=False)
+    return _sync_factory_inst
+
+
+@contextmanager
+def get_sync_session() -> Iterator[Session]:
+    """Yield a synchronous write session — safe to call from non-async threads."""
+    factory = _sync_factory()
+    session: Session = factory()
+    try:
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()

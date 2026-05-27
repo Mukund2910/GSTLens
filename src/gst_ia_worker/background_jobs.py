@@ -247,35 +247,3 @@ def run_cleanup_expired_jobs(
     logger.info('cleanup_expired_jobs: deleted %d expired jobs', deleted)
     return deleted
 
-
-# ── Celery task entry-points ───────────────────────────────────────────────────
-# These are registered with Celery and use real infrastructure.
-# They import lazily to avoid DB/S3 connections at module load time.
-
-def pre_reconciliation_alert() -> int:
-    """Celery task: fire HIGH_RISK_DETECTED webhooks on the 12th."""
-    from gst_ia_api.webhook_delivery import fire_webhook, WebhookEvent
-    raise NotImplementedError(
-        'Wire real DB query for vendor_risk_scores before deploying.'
-    )
-
-
-def itc_trend_report() -> int:
-    """Celery task: compute ITC trend and fire per-client webhooks on the 1st."""
-    raise NotImplementedError(
-        'Wire real DB query for vendor_history before deploying.'
-    )
-
-
-def notice_deadline_check() -> int:
-    """Celery task: fire NOTICE_DEADLINE webhooks daily at 08:00."""
-    raise NotImplementedError(
-        'Wire real DB query for analysis_jobs before deploying.'
-    )
-
-
-def cleanup_expired_jobs() -> int:
-    """Celery task: delete S3 files and job records nightly at 02:00."""
-    raise NotImplementedError(
-        'Wire real DB query, S3 client, and delete callbacks before deploying.'
-    )

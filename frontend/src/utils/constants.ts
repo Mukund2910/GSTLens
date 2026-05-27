@@ -25,15 +25,15 @@ export const TASK_DESCRIPTIONS: Record<TaskType, string> = {
 }
 
 export const TASK_FILES: Record<TaskType, string[]> = {
-  GSTR2B_RECONCILE: ['GSTR-2B JSON', 'Purchase Register'],
-  VENDOR_RISK_SCORE: ['GSTR-2B JSON (up to 12 months)'],
-  CASH_FLOW_IMPACT: ['GSTR-2B JSON', 'Purchase Register'],
+  GSTR2B_RECONCILE: ['GSTR-2B Data', 'Purchase Register'],
+  VENDOR_RISK_SCORE: ['GSTR-2B Data (up to 12 months)'],
+  CASH_FLOW_IMPACT: ['GSTR-2B Data', 'Purchase Register'],
   NOTICE_RESPONSE_DRAFT: ['Notice PDF'],
-  FILING_CONSISTENCY_CHECK: ['GSTR-1 JSON', 'GSTR-3B JSON'],
+  FILING_CONSISTENCY_CHECK: ['GSTR-1 Data', 'GSTR-3B Data'],
   PURCHASE_REGISTER_AUDIT: ['Purchase Register'],
-  MULTI_PERIOD_TREND: ['GSTR-2B JSON (up to 12 months)', 'Purchase Register (up to 12 months)'],
-  RCM_LIABILITY_CHECK: ['GSTR-2B JSON', 'Purchase Register'],
-  ISD_DISTRIBUTION_CHECK: ['GSTR-2B JSON'],
+  MULTI_PERIOD_TREND: ['GSTR-2B Data (up to 12 months)', 'Purchase Register (up to 12 months)'],
+  RCM_LIABILITY_CHECK: ['GSTR-2B Data', 'Purchase Register'],
+  ISD_DISTRIBUTION_CHECK: ['GSTR-2B Data'],
 }
 
 export const POLL_INTERVAL_MS = 2000

@@ -63,19 +63,21 @@ async def upload_file(
             detail=str(reason),
         )
 
-    # Store to S3 (lazy import — not available in test mode)
-    s3_key: Optional[str] = None
+    # Upload to Firebase Storage
     try:
-        from gst_ia_api.storage import build_s3_key
-        s3_key = build_s3_key(
+        from gst_ia_api.storage import get_storage
+        storage = get_storage()
+        s3_key = storage.upload(
             tenant_id=tenant_id,
             client_id=client_id,
             job_id=job_id,
             filename=filename,
+            data=data,
         )
-        logger.info('uploads: accepted file=%s size=%d key=%s', filename, len(data), s3_key)
-    except Exception:
-        pass
+        logger.info('uploads: stored file=%s size=%d key=%s', filename, len(data), s3_key)
+    except Exception as exc:
+        logger.error('uploads: storage failed file=%s error=%s', filename, exc)
+        raise HTTPException(status_code=500, detail=f'File storage failed: {exc}')
 
     return UploadResponse(
         filename=filename,

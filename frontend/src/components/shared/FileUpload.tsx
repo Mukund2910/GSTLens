@@ -4,7 +4,7 @@ import { Upload, CheckCircle, AlertCircle, X } from 'lucide-react'
 interface Props {
   label: string
   accept: string[]
-  helpText: string
+  helpText?: string
   required?: boolean
   onFile: (file: File) => void
 }
@@ -136,7 +136,7 @@ export function FileUpload({ label, accept, helpText, required = false, onFile }
         </div>
       )}
 
-      <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', margin: 0 }}>{helpText}</p>
+      {helpText && <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', margin: 0 }}>{helpText}</p>}
     </div>
   )
 }

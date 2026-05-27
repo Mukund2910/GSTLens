@@ -127,3 +127,4 @@ GEMINI_API_KEY=your_google_api_key
 ## Licence
 
 Proprietary — all rights reserved.
+# GSTLens

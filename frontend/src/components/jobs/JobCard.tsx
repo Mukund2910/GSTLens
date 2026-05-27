@@ -1,29 +1,26 @@
 import { useState, useEffect } from 'react'
-import { getJobResult } from '@/api/jobs'
-import { ConfidenceBadge } from '@/components/shared/ConfidenceBadge'
+import { getJobResult, cancelJob } from '@/api/jobs'
 import { DisclaimerFooter } from '@/components/shared/DisclaimerFooter'
 import { INRAmount } from '@/components/shared/INRAmount'
-import { ReconcileResult } from '@/components/results/ReconcileResult'
-import { VendorRiskResult } from '@/components/results/VendorRiskResult'
-import { NoticeResponseResult } from '@/components/results/NoticeResponseResult'
-import { FilingConsistencyResult } from '@/components/results/FilingConsistencyResult'
-import { PurchaseAuditResult } from '@/components/results/PurchaseAuditResult'
-import { TrendResult } from '@/components/results/TrendResult'
-import { RCMResult } from '@/components/results/RCMResult'
-import { ISDResult } from '@/components/results/ISDResult'
+import { ResultRouter } from '@/components/results/ResultRouter'
 import { TASK_LABELS } from '@/utils/constants'
 import type { AnalysisResult, TaskType } from '@/api/types'
 import type { FirestoreJobStatus } from '@/lib/firestore'
 
 interface Props {
   jobStatus: FirestoreJobStatus
+  onCancel?: (jobId: string) => void
+  onDelete?: (jobId: string) => void
 }
 
-export function JobCard({ jobStatus }: Props) {
-  const [result,  setResult]  = useState<AnalysisResult | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error,   setError]   = useState<string | null>(null)
-  const [open,    setOpen]    = useState(false)
+export function JobCard({ jobStatus, onCancel, onDelete }: Props) {
+  const [result,        setResult]        = useState<AnalysisResult | null>(null)
+  const [loading,       setLoading]       = useState(false)
+  const [error,         setError]         = useState<string | null>(null)
+  const [open,          setOpen]          = useState(false)
+  const [cancelling,    setCancelling]    = useState(false)
+  const [deleteConfirm, setDeleteConfirm] = useState(false)
+  const [deleting,      setDeleting]      = useState(false)
 
   async function loadResult() {
     if (result || loading) return
@@ -41,7 +38,7 @@ export function JobCard({ jobStatus }: Props) {
   // Auto-load when job completes
   useEffect(() => {
     if (jobStatus.status === 'complete') loadResult()
-  }, [jobStatus.status])
+  }, [jobStatus.status, jobStatus.result])
 
   const statusStyle = STATUS_STYLE[jobStatus.status]
 
@@ -68,6 +65,11 @@ export function JobCard({ jobStatus }: Props) {
             <span style={{ ...statusStyle, borderRadius: '100px', padding: '2px 8px', fontSize: '11px', fontWeight: 500 }}>
               {jobStatus.status}
             </span>
+            {jobStatus.created_at && (
+              <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                {new Date(jobStatus.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
             {jobStatus.itc_at_risk && parseFloat(jobStatus.itc_at_risk) > 0 && (
               <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
                 ITC at risk: <INRAmount amount={jobStatus.itc_at_risk} variant="risk" />
@@ -82,6 +84,55 @@ export function JobCard({ jobStatus }: Props) {
         </div>
         {jobStatus.status === 'complete' && (
           <span style={{ color: 'var(--text-tertiary)', fontSize: '12px', flexShrink: 0 }}>{open ? '▲' : '▼'}</span>
+        )}
+        {(jobStatus.status === 'queued' || jobStatus.status === 'processing') && onCancel && (
+          <button
+            disabled={cancelling}
+            onClick={async (e) => {
+              e.stopPropagation()
+              setCancelling(true)
+              try {
+                await cancelJob(jobStatus.job_id)
+                onCancel(jobStatus.job_id)
+              } catch {
+                setCancelling(false)
+              }
+            }}
+            style={{ fontSize: '11px', color: 'var(--text-tertiary)', background: 'none', border: '1px solid var(--border-medium)', borderRadius: '6px', padding: '4px 10px', cursor: cancelling ? 'default' : 'pointer', opacity: cancelling ? 0.5 : 1, flexShrink: 0 }}
+          >
+            {cancelling ? 'Cancelling…' : 'Cancel'}
+          </button>
+        )}
+        {['complete', 'failed', 'cancelled'].includes(jobStatus.status) && onDelete && (
+          deleteConfirm ? (
+            <div onClick={(e) => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Delete?</span>
+              <button
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true)
+                  await onDelete(jobStatus.job_id)
+                }}
+                style={{ fontSize: '11px', color: 'white', background: 'var(--danger-text)', border: 'none', borderRadius: '6px', padding: '3px 8px', cursor: deleting ? 'default' : 'pointer', opacity: deleting ? 0.5 : 1 }}
+              >
+                {deleting ? '…' : 'Yes'}
+              </button>
+              <button
+                onClick={() => setDeleteConfirm(false)}
+                style={{ fontSize: '11px', color: 'var(--text-secondary)', background: 'none', border: '1px solid var(--border-medium)', borderRadius: '6px', padding: '3px 8px', cursor: 'pointer' }}
+              >
+                No
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={(e) => { e.stopPropagation(); setDeleteConfirm(true) }}
+              title="Delete this analysis"
+              style={{ fontSize: '13px', color: 'var(--text-tertiary)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px', flexShrink: 0, lineHeight: 1 }}
+            >
+              ✕
+            </button>
+          )
         )}
       </button>
 
@@ -104,40 +155,12 @@ export function JobCard({ jobStatus }: Props) {
           <p style={{ color: 'var(--danger-text)', fontSize: 'var(--text-sm)' }}>{error}</p>
         </div>
       )}
-    </div>
-  )
-}
 
-function ResultRouter({ result }: { result: AnalysisResult }) {
-  switch (result.task_type) {
-    case 'GSTR2B_RECONCILE':          return <ReconcileResult result={result} />
-    case 'VENDOR_RISK_SCORE':         return <VendorRiskResult result={result} />
-    case 'NOTICE_RESPONSE_DRAFT':     return <NoticeResponseResult result={result} />
-    case 'FILING_CONSISTENCY_CHECK':  return <FilingConsistencyResult result={result} />
-    case 'PURCHASE_REGISTER_AUDIT':   return <PurchaseAuditResult result={result} />
-    case 'MULTI_PERIOD_TREND':        return <TrendResult result={result} />
-    case 'RCM_LIABILITY_CHECK':       return <RCMResult result={result} />
-    case 'ISD_DISTRIBUTION_CHECK':    return <ISDResult result={result} />
-    case 'CASH_FLOW_IMPACT': return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '16px' }}>
-          <Stat label="Projected ITC"    value={result.projected_itc_inr}     variant="safe" />
-          <Stat label="At-Risk ITC"      value={result.at_risk_itc_inr}        variant="risk" />
-          <Stat label="Net Cash Impact"  value={result.net_cash_impact_inr}    variant={parseFloat(result.net_cash_impact_inr) < 0 ? 'risk' : 'safe'} />
+      {jobStatus.status === 'failed' && jobStatus.error_message && (
+        <div style={{ borderTop: '1px solid var(--border-light)', padding: '12px 20px', background: 'var(--danger-bg)' }}>
+          <p style={{ color: 'var(--danger-text)', fontSize: '11px', fontFamily: 'var(--font-mono)' }}>{jobStatus.error_message}</p>
         </div>
-        <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', lineHeight: '1.7' }}>{result.summary}</p>
-        <ConfidenceBadge confidence={result.confidence} />
-      </div>
-    )
-    default: return <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>Result unavailable.</p>
-  }
-}
-
-function Stat({ label, value, variant }: { label: string; value: string; variant: 'safe' | 'risk' }) {
-  return (
-    <div>
-      <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>{label}</p>
-      <INRAmount amount={value} variant={variant} size="xl" />
+      )}
     </div>
   )
 }
@@ -147,6 +170,7 @@ const STATUS_STYLE: Record<string, React.CSSProperties> = {
   processing: { background: 'var(--accent-subtle)', color: 'var(--accent-primary)', border: '1px solid var(--accent-border)' },
   queued:     { background: 'var(--bg-secondary)', color: 'var(--text-secondary)', border: '1px solid var(--border-medium)' },
   failed:     { background: 'var(--danger-bg)',   color: 'var(--danger-text)',   border: '1px solid var(--danger-border)' },
+  cancelled:  { background: 'var(--bg-secondary)', color: 'var(--text-tertiary)', border: '1px solid var(--border-light)' },
 }
 
 const CONFIDENCE_STYLE: Record<string, React.CSSProperties> = {

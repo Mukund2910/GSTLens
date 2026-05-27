@@ -29,14 +29,20 @@ logger = logging.getLogger(__name__)
 def _init_firebase() -> None:
     try:
         firebase_admin.get_app()
+        return
     except ValueError:
-        service_account_json = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON')
+        pass
+    try:
+        service_account_json = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '')
+        # Strip UTF-8 BOM and whitespace that PowerShell/editors may add
+        service_account_json = service_account_json.strip().lstrip('﻿')
         if service_account_json:
             cred = credentials.Certificate(json.loads(service_account_json))
         else:
-            # Falls back to Application Default Credentials (useful in CI / GCP)
             cred = credentials.ApplicationDefault()
         firebase_admin.initialize_app(cred)
+    except Exception as exc:
+        logger.error('firebase_verify: Firebase init failed: %s', exc)
 
 _init_firebase()
 
@@ -99,7 +105,7 @@ async def _get_or_create_tenant(firebase_uid: str, email: str) -> str:
         return _TENANT_CACHE[firebase_uid]
 
     try:
-        from gst_ia_api.db.session import get_async_session
+        from gst_ia_api.db.session import get_write_session as get_async_session
         from gst_ia_api.db.models import Tenant
         from sqlalchemy import select
 

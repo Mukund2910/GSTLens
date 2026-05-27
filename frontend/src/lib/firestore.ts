@@ -1,6 +1,6 @@
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy, where, getDocs, Timestamp,
+  collection, doc, addDoc, updateDoc, setDoc, deleteDoc,
+  onSnapshot, query, where,
 } from 'firebase/firestore'
 import { db } from './firebase'
 
@@ -19,12 +19,15 @@ export interface FirestoreClient {
 export interface FirestoreJobStatus {
   job_id: string
   client_id: string
-  status: 'queued' | 'processing' | 'complete' | 'failed'
+  status: 'queued' | 'processing' | 'complete' | 'failed' | 'cancelled'
   task_type: string
   period: string | null
   itc_at_risk: string | null
   confidence: string | null
+  created_at: string
   updated_at: string
+  result?: Record<string, unknown> | null
+  error_message?: string | null
 }
 
 // ── Client helpers ─────────────────────────────────────────────────────────────
@@ -35,14 +38,12 @@ export function subscribeToClients(
   callback: (clients: FirestoreClient[]) => void,
 ): () => void {
   const ref = collection(db, 'users', uid, 'clients')
-  const q   = query(ref, where('is_active', '==', true), orderBy('created_at', 'desc'))
+  const q   = query(ref, where('is_active', '==', true))
   return onSnapshot(q, (snap) => {
-    callback(
-      snap.docs.map((d) => ({
-        ...(d.data() as Omit<FirestoreClient, 'client_id'>),
-        client_id: d.id,
-      })),
-    )
+    const clients = snap.docs
+      .map((d) => ({ ...(d.data() as Omit<FirestoreClient, 'client_id'>), client_id: d.id }))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    callback(clients)
   })
 }
 
@@ -73,26 +74,36 @@ export function subscribeToJobStatuses(
   callback: (jobs: FirestoreJobStatus[]) => void,
 ): () => void {
   const ref = collection(db, 'users', uid, 'job_status')
-  const q   = query(
-    ref,
-    where('client_id', '==', clientId),
-    orderBy('updated_at', 'desc'),
-  )
+  const q   = query(ref, where('client_id', '==', clientId))
   return onSnapshot(q, (snap) => {
-    callback(
-      snap.docs.map((d) => ({
-        ...(d.data() as Omit<FirestoreJobStatus, 'job_id'>),
-        job_id: d.id,
-      })),
-    )
+    const jobs = snap.docs
+      .map((d) => ({ ...(d.data() as Omit<FirestoreJobStatus, 'job_id'>), job_id: d.id }))
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    callback(jobs)
   })
 }
 
-/** Written by the backend webhook receiver on job completion. */
-export async function writeJobStatus(
+/** Create or overwrite a job status document. Used by both backend webhook and frontend mock. */
+export async function setJobStatus(
   uid: string,
   status: FirestoreJobStatus,
 ): Promise<void> {
   const ref = doc(db, 'users', uid, 'job_status', status.job_id)
-  await updateDoc(ref, { ...status, updated_at: new Date().toISOString() })
+  await setDoc(ref, { ...status, updated_at: new Date().toISOString() })
+}
+
+/** Hard-delete a job status document. */
+export async function deleteJobStatus(uid: string, jobId: string): Promise<void> {
+  const ref = doc(db, 'users', uid, 'job_status', jobId)
+  await deleteDoc(ref)
+}
+
+/** Patch specific fields on an existing job status document. */
+export async function patchJobStatus(
+  uid: string,
+  jobId: string,
+  updates: Partial<FirestoreJobStatus>,
+): Promise<void> {
+  const ref = doc(db, 'users', uid, 'job_status', jobId)
+  await updateDoc(ref, { ...updates, updated_at: new Date().toISOString() })
 }

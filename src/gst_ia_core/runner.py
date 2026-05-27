@@ -19,25 +19,56 @@ _graph = None  # compiled once on first call to run_analysis()
 
 def _make_redis():
     import redis  # type: ignore[import]
-    url = os.environ.get('REDIS_URL', 'redis://localhost:6379/0')
+    from gst_ia_core.config import GSTIASettings
+    url = GSTIASettings().redis_url
     return redis.from_url(url, decode_responses=False)
 
 
 def _make_llm_callable():
     """Return a callable wrapping Google Gemini via langchain-google-genai."""
+    from gst_ia_core.config import GSTIASettings
+    api_key = GSTIASettings().google_api_key
+
     try:
         from langchain_google_genai import ChatGoogleGenerativeAI  # type: ignore[import]
     except ImportError as exc:
         raise RuntimeError(
             'langchain-google-genai not installed. '
-            'Run: pip install langchain-google-genai  and set GOOGLE_API_KEY.'
+            'Run: pip install langchain-google-genai'
         ) from exc
 
     def _call(*, model: str, messages: list[dict], **kwargs: Any) -> Any:
-        client = ChatGoogleGenerativeAI(model=model)
-        return client.invoke(messages, **kwargs)
+        client = ChatGoogleGenerativeAI(model=model, google_api_key=api_key)
+        try:
+            return client.invoke(messages, **kwargs)
+        except Exception as exc:
+            msg = str(exc)
+            msg_lower = msg.lower()
+            if '429' in msg or 'resource_exhausted' in msg_lower or 'quota' in msg_lower or 'rate' in msg_lower:
+                raise RateLimitError(msg, retry_after=_parse_retry_after(msg)) from exc
+            raise
 
     return _call
+
+
+def _parse_retry_after(error_msg: str) -> int:
+    """Derive cooldown seconds from a Gemini 429 error message.
+
+    - Daily quota exhausted → 86400 s (24 h) so we skip this model all day.
+    - Per-minute throttle  → retryDelay from the error + a small buffer.
+    - Unknown              → 90 s safe default.
+    """
+    import re as _re
+    is_daily = 'PerDay' in error_msg or 'per_day' in error_msg.lower()
+    if is_daily:
+        return 86400  # don't touch this model again today
+
+    # Extract retryDelay from error JSON, e.g. "retryDelay": "36.1s"
+    m = _re.search(r'"retryDelay"\s*:\s*"([\d.]+)s"', error_msg)
+    if m:
+        return max(int(float(m.group(1))) + 5, 30)  # add 5s buffer, min 30s
+
+    return 90  # safe default for unknown throttle type
 
 
 def _get_graph():
