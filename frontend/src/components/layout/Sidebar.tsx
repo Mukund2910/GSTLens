@@ -17,6 +17,7 @@ export function Sidebar() {
     if (!user) return
     const unsub = subscribeToClients(user.uid, setClients)
     return unsub
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid])
 
   function handleClientCreated(clientId: string) {

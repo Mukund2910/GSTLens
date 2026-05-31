@@ -68,8 +68,12 @@ def test_all_event_type_constants_match_model():
     assert ALL_EVENT_TYPES == AUDIT_EVENT_TYPES
 
 
-def test_15_event_types_defined():
-    assert len(ALL_EVENT_TYPES) == 15
+def test_all_event_types_defined():
+    # 15 original event types + 1 (`webhook.attempt_started`) added so the
+    # webhook dispatcher can pair a "we started this fire" row with the
+    # eventual delivered/failed row (see docs/production_checklist.md for
+    # the reaper query that depends on this pairing).
+    assert len(ALL_EVENT_TYPES) == 16
 
 
 # ── log_event returns correct type ────────────────────────────────────────────

@@ -37,9 +37,15 @@ dependencies = [
     "pgvector>=0.2",
     "firebase-admin>=6.4",
     "python-multipart>=0.0.9",
+    "python-magic>=0.4.27",
+    "python-magic-bin>=0.4.14; sys_platform == 'win32'",
+    "chardet>=5.2",
 ]
 
 [project.optional-dependencies]
+ods = [
+    "ezodf>=0.3.2",
+]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
@@ -48,6 +54,7 @@ dev = [
     "locust>=2.24",
     "freezegun>=1.4",
     "reportlab>=4.1",
+    "aiosqlite>=0.20",
 ]
 
 [tool.hatch.build.targets.wheel]

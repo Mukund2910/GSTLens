@@ -8,7 +8,21 @@ Production-grade Python library + API that automates Indian GST compliance for C
 - Docker ≥ 24 and Docker Compose ≥ 2.20
 - Python 3.11+ (for local development only)
 
-### One-command setup
+### End-to-end dev (backend + frontend)
+
+```bash
+# Copy and fill env files (first time only)
+cp .env.example .env
+cp frontend/.env.example frontend/.env
+
+# Start Docker stack, wait for /health, then launch Vite dev server
+make dev-full
+```
+
+Open **<http://localhost:5173>** — login page loads. Backend API at **<http://localhost:8000/docs>**.  
+See [docs/manual_test_walkthrough.md](docs/manual_test_walkthrough.md) for numbered E2E test steps.
+
+### Backend only
 
 ```bash
 make dev
@@ -56,7 +70,7 @@ Client → Nginx → FastAPI (uvicorn) → Celery Workers
 
 **Core pipeline:** LangGraph DAG — `InputValidator → Planner → Extractor → Reconciler|Drafter → Analyst → BuildResult`
 
-**LLM fallback order:** Gemini 2.5 Pro → Flash → Flash-Lite → Qwen 2.5 (Ollama)
+**LLM fallback order:** Gemini 2.5 Flash → Flash-Lite → Pro (free tiers first; Pro only on cooldown escalation). No local-model fallback.
 
 ## Supported Task Types
 

@@ -60,14 +60,17 @@ def _make_router(
 # ── Tier order ────────────────────────────────────────────────────────────────
 
 class TestTierOrder:
-    def test_four_tiers_defined(self):
-        assert len(_TIER_NAMES) == 4
+    def test_three_tiers_defined(self):
+        assert len(_TIER_NAMES) == 3
 
     def test_priority_order(self):
-        assert _TIER_NAMES[0] == 'gemini-2.5-pro'
-        assert _TIER_NAMES[1] == 'gemini-2.5-flash'
-        assert _TIER_NAMES[2] == 'gemini-2.5-flash-lite'
-        assert _TIER_NAMES[3] == 'qwen2.5-coder:7b'
+        # Free tiers are tried first; the paid model (gemini-2.5-pro) is
+        # reserved as a fallback when free tiers fail. The single deliberate
+        # paid-tier callsite lives in pr_format_detector.llm_detect_columns
+        # and bypasses this router by design. No local-model tier exists.
+        assert _TIER_NAMES[0] == 'gemini-2.5-flash'
+        assert _TIER_NAMES[1] == 'gemini-2.5-flash-lite'
+        assert _TIER_NAMES[2] == 'gemini-2.5-pro'
 
     def test_build_order_no_preference(self):
         order = LLMRouter._build_order(None)
@@ -89,7 +92,7 @@ class TestTierOrder:
 class TestCooldownKey:
     def test_key_format(self):
         assert _cooldown_key('gemini-2.5-pro') == 'llm_cooldown:gemini-2.5-pro'
-        assert _cooldown_key('qwen2.5-coder:7b') == 'llm_cooldown:qwen2.5-coder:7b'
+        assert _cooldown_key('gemini-2.5-flash') == 'llm_cooldown:gemini-2.5-flash'
 
 
 # ── is_cooling_down / set_cooldown ────────────────────────────────────────────
@@ -109,7 +112,6 @@ class TestCooldownMethods:
         router.set_cooldown('gemini-2.5-pro')
         assert not router.is_cooling_down('gemini-2.5-flash')
         assert not router.is_cooling_down('gemini-2.5-flash-lite')
-        assert not router.is_cooling_down('qwen2.5-coder:7b')
 
     def test_set_cooldown_writes_to_redis_with_ttl(self):
         mock_redis = MagicMock()
@@ -146,7 +148,8 @@ class TestInvokeHappyPath:
 
         router, _ = _make_router(llm=tracking_llm)
         router.invoke(messages=[])
-        assert calls == ['gemini-2.5-pro']
+        # Default tier is the free-tier flash model (paid Pro is fallback only).
+        assert calls == ['gemini-2.5-flash']
 
     def test_preferred_model_tried_first(self):
         calls: list[str] = []
@@ -183,9 +186,11 @@ class TestCooldownBlocksTier:
             return _SENTINEL
 
         router, r = _make_router(llm=tracking_llm)
-        r.set_cooled_down('gemini-2.5-pro')
+        # Tier order: flash → flash-lite → pro (no local fallback).
+        # Cooling down the primary (flash) falls back to flash-lite.
+        r.set_cooled_down('gemini-2.5-flash')
         router.invoke(messages=[])
-        assert calls == ['gemini-2.5-flash']
+        assert calls == ['gemini-2.5-flash-lite']
 
     def test_first_two_tiers_cooled_uses_third(self):
         calls: list[str] = []
@@ -195,12 +200,14 @@ class TestCooldownBlocksTier:
             return _SENTINEL
 
         router, r = _make_router(llm=tracking_llm)
-        r.set_cooled_down('gemini-2.5-pro')
         r.set_cooled_down('gemini-2.5-flash')
+        r.set_cooled_down('gemini-2.5-flash-lite')
         router.invoke(messages=[])
-        assert calls == ['gemini-2.5-flash-lite']
+        # Tier 3 is the paid Pro model — the documented free-tier-exhausted
+        # fallback. The router has now earned the paid call.
+        assert calls == ['gemini-2.5-pro']
 
-    def test_three_tiers_cooled_falls_to_ollama(self):
+    def test_all_tiers_cooled_raises_exhausted(self):
         calls: list[str] = []
 
         def tracking_llm(*, model: str, messages: list[dict], **kwargs: Any) -> object:
@@ -208,11 +215,13 @@ class TestCooldownBlocksTier:
             return _SENTINEL
 
         router, r = _make_router(llm=tracking_llm)
-        r.set_cooled_down('gemini-2.5-pro')
         r.set_cooled_down('gemini-2.5-flash')
         r.set_cooled_down('gemini-2.5-flash-lite')
-        router.invoke(messages=[])
-        assert calls == ['qwen2.5-coder:7b']
+        r.set_cooled_down('gemini-2.5-pro')
+        # No local fallback tier — all Gemini tiers cooled → exhausted.
+        with pytest.raises(AllLLMsExhaustedError):
+            router.invoke(messages=[])
+        assert calls == []
 
     def test_preferred_model_cooled_falls_back_to_tier_order(self):
         calls: list[str] = []
@@ -224,40 +233,43 @@ class TestCooldownBlocksTier:
         router, r = _make_router(llm=tracking_llm)
         r.set_cooled_down('gemini-2.5-flash')
         router.invoke(messages=[], model='gemini-2.5-flash')
-        # Preferred skipped; next in order is gemini-2.5-pro
-        assert calls == ['gemini-2.5-pro']
+        # Preferred (flash) skipped; next in tier order is flash-lite.
+        assert calls == ['gemini-2.5-flash-lite']
 
 
 # ── invoke — rate-limit triggers cooldown ─────────────────────────────────────
 
 class TestRateLimitTriggersCooldown:
     def test_rate_limit_sets_cooldown_and_falls_back(self):
+        # The first tier (flash) rate-limits; router cools it down and
+        # falls back to the next tier (flash-lite) successfully.
         call_count = [0]
 
         def flaky_llm(*, model: str, messages: list[dict], **kwargs: Any) -> object:
             call_count[0] += 1
-            if model == 'gemini-2.5-pro':
+            if model == 'gemini-2.5-flash':
                 raise RateLimitError('quota exceeded')
             return _SENTINEL
 
         router, r = _make_router(llm=flaky_llm)
         result = router.invoke(messages=[])
         assert result is _SENTINEL
-        assert router.is_cooling_down('gemini-2.5-pro')
-        assert not router.is_cooling_down('gemini-2.5-flash')
+        assert router.is_cooling_down('gemini-2.5-flash')
+        assert not router.is_cooling_down('gemini-2.5-flash-lite')
 
     def test_rate_limit_on_multiple_tiers(self):
+        # First two free tiers rate-limit; the paid Pro tier picks up the load.
         def multi_flaky(*, model: str, messages: list[dict], **kwargs: Any) -> object:
-            if model in ('gemini-2.5-pro', 'gemini-2.5-flash'):
+            if model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite'):
                 raise RateLimitError()
             return _SENTINEL
 
         router, _ = _make_router(llm=multi_flaky)
         result = router.invoke(messages=[])
         assert result is _SENTINEL
-        assert router.is_cooling_down('gemini-2.5-pro')
         assert router.is_cooling_down('gemini-2.5-flash')
-        assert not router.is_cooling_down('gemini-2.5-flash-lite')
+        assert router.is_cooling_down('gemini-2.5-flash-lite')
+        assert not router.is_cooling_down('gemini-2.5-pro')
 
 
 # ── invoke — all tiers exhausted ─────────────────────────────────────────────
@@ -297,9 +309,13 @@ class TestAllTiersExhausted:
 
 class TestRedisIsolation:
     def test_each_model_has_independent_cooldown_key(self):
+        # Cooling down one model must not implicitly cool any other tier.
         router, r = _make_router()
-        router.set_cooldown('gemini-2.5-pro')
-        for m in _TIER_NAMES[1:]:
+        cooled = 'gemini-2.5-pro'
+        router.set_cooldown(cooled)
+        for m in _TIER_NAMES:
+            if m == cooled:
+                continue
             assert not router.is_cooling_down(m), f'{m} should not be cooling down'
 
     def test_cooldown_cleared_after_delete(self):

@@ -193,9 +193,11 @@ def test_s3_key_different_filenames():
 
 
 def test_s3_key_hash_segment_is_16_chars():
+    # build_s3_key returns "{sha256(filename)[:16]}{ext}" — hash is 16 chars + suffix
     key     = build_s3_key(tenant_id='T', client_id='C', job_id='J', filename='x.json')
     segment = key.split('/')[-1]
-    assert len(segment) == 16
+    hash_part = segment.split('.')[0]
+    assert len(hash_part) == 16
 
 
 # ── rate_limiter ───────────────────────────────────────────────────────────────
@@ -437,24 +439,29 @@ def test_compose_has_api():
     assert 'api' in _load_compose()['services']
 
 
-def test_compose_has_worker():
-    assert 'worker' in _load_compose()['services']
+# The codebase moved off Celery: reconciliation jobs run in-process via FastAPI
+# BackgroundTasks and gst_ia_worker exposes no Celery `app` (see celery_app.py).
+# These tests assert that real architecture — the former celery worker/beat
+# compose services were removed because they could never start.
+
+def test_compose_has_no_celery_worker():
+    assert 'worker' not in _load_compose()['services']
 
 
-def test_compose_has_beat():
-    assert 'beat' in _load_compose()['services']
+def test_compose_has_no_celery_beat():
+    assert 'beat' not in _load_compose()['services']
 
 
-def test_compose_worker_uses_celery():
-    compose  = _load_compose()
-    cmd      = compose['services']['worker']['command']
-    assert 'celery' in str(cmd)
+def test_jobs_dispatched_via_background_tasks():
+    src = (Path(__file__).parents[2] / 'src/gst_ia_api/routers/jobs.py').read_text()
+    assert 'BackgroundTasks' in src
+    assert 'background_tasks.add_task' in src
 
 
-def test_compose_beat_uses_celery_beat():
-    compose  = _load_compose()
-    cmd      = compose['services']['beat']['command']
-    assert 'beat' in str(cmd)
+def test_worker_package_exposes_no_celery_app():
+    import gst_ia_worker.celery_app as mod
+    assert isinstance(mod.CELERYBEAT_SCHEDULE, dict)
+    assert not hasattr(mod, 'app')
 
 
 def test_compose_api_has_health_check():

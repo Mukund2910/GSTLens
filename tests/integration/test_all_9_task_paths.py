@@ -126,9 +126,15 @@ def _write_gstr2b(path: Path, gstin: str = '29AAAAC0000A1ZW', fp: str = '032024'
 
 
 def _write_pr(path: Path, n: int = 12) -> None:
-    rows = ['Invoice Number,Vendor GSTIN,Invoice Date,Total Amount,IGST,CGST,SGST']
+    rows = [
+        'Vendor Name,Invoice Number,Vendor GSTIN,Invoice Date,Taxable,'
+        'IGST,CGST,SGST,Cess,Total'
+    ]
     for i in range(n):
-        rows.append(f'INV{i:03d},27AAAAB0000B1ZX,01/03/2024,11800,1800,0,0')
+        rows.append(
+            f'Vendor {i},INV{i:03d},27AAAAB0000B1ZX,01/03/2024,'
+            f'10000,1800,0,0,0,11800'
+        )
     path.write_text('\n'.join(rows), encoding='utf-8')
 
 

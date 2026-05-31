@@ -19,6 +19,7 @@ AUDIT_EVENT_TYPES = {
     'notice.drafted',
     'notice.filed',
     'webhook.fired',
+    'webhook.attempt_started',
     'webhook.delivered',
     'webhook.failed',
     'vendor.risk_changed',

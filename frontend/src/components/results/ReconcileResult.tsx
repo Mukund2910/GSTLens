@@ -13,8 +13,11 @@ import { formatINR } from '@/utils/formatINR'
 
 const SECTION_2A: MatchStatus[] = ['AMOUNT_MISMATCH', 'DATE_MISMATCH', 'DIFF_PERCENT']
 const SECTION_2B: MatchStatus[] = ['FUZZY_MATCH', 'PROBABLE_MATCH']  // invoice no. differs, amounts agree
-const SECTION_2C: MatchStatus[] = ['IN_PR_NOT_2B', 'GSTIN_INVALID', 'DUPLICATE_IN_PR']
+const SECTION_2C: MatchStatus[] = ['IN_PR_NOT_2B', 'GSTIN_INVALID']
 const SECTION_2D: MatchStatus[] = ['IN_2B_NOT_PR']
+// DUPLICATE_IN_PR is a distinct PR-quality problem, not a supplier-filing gap —
+// it gets its own section rather than sitting under "Supplier Has Not Filed".
+const SECTION_DUP: MatchStatus[] = ['DUPLICATE_IN_PR']
 const SECTION_MATCHED: MatchStatus[] = ['MATCHED', 'ITC_BLOCKED', 'PARTIAL_ITC', 'REVERSE_CHARGE']
 
 interface Props {
@@ -45,12 +48,13 @@ function InvoiceRow({ mr, idx, expandedRow, setExpandedRow }: {
 }) {
   const key = `${mr.invoice_number}-${idx}`
   const isExpanded = expandedRow === key
-  const isAtRisk = SECTION_2C.includes(mr.match_status)
+  const isAtRisk = SECTION_2C.includes(mr.match_status) || SECTION_DUP.includes(mr.match_status)
   const isPending = SECTION_2B.includes(mr.match_status)
 
   const actionLabel = () => {
     if (mr.match_status === 'IN_PR_NOT_2B') return 'Chase Vendor'
     if (mr.match_status === 'IN_2B_NOT_PR') return 'Book Entry'
+    if (mr.match_status === 'DUPLICATE_IN_PR') return 'Remove Duplicate'
     if (isPending) return 'Confirm'
     if (mr.match_status === 'AMOUNT_MISMATCH') return 'View Diff'
     return null
@@ -203,9 +207,28 @@ export function ReconcileResult({ result }: Props) {
   const section2b = matchResults.filter((mr) => SECTION_2B.includes(mr.match_status))
   const section2c = matchResults.filter((mr) => SECTION_2C.includes(mr.match_status))
   const section2d = matchResults.filter((mr) => SECTION_2D.includes(mr.match_status))
+  const sectionDup = matchResults.filter((mr) => SECTION_DUP.includes(mr.match_status))
   const sectionMatched = matchResults.filter((mr) => SECTION_MATCHED.includes(mr.match_status))
 
   const cdnrNotes = (result as unknown as Record<string, unknown[]>).cdnr_notes as Array<Record<string, unknown>> | undefined ?? []
+
+  // Validation layers (Layer 1 structural + Layer 3 reviewer) — surfaced to the CA
+  const breakdown = result.confidence?.breakdown
+  const layer1Issues = breakdown?.layer1_issues ?? []
+  const layer2Issues = breakdown?.layer2_issues ?? []
+  const reviewerNotes = breakdown?.reviewer_notes ?? ''
+  const reviewerBullets = reviewerNotes
+    ? reviewerNotes.split(/\n+/).map((s) => s.replace(/^[-•*]\s*/, '').trim()).filter(Boolean)
+    : []
+
+  // Issue 6: GSTINs that appear only in GSTR-2B (unbooked) — used to annotate HIGH-risk
+  // vendors whose ITC at risk is ₹0 because nothing was claimed yet.
+  const unbookedGstins = new Set(
+    matchResults
+      .filter((mr) => mr.match_status === 'IN_2B_NOT_PR')
+      .map((mr) => mr.vendor_gstin)
+      .filter(Boolean),
+  )
 
   function copyText(text: string, key: string) {
     navigator.clipboard.writeText(text)
@@ -272,6 +295,70 @@ export function ReconcileResult({ result }: Props) {
         <DisclaimerFooter />
       </Section>
 
+      {/* Validation & Review — all three layers always shown (Passed or Issues) */}
+      {breakdown && (
+        <Section title="Validation & Review">
+          {/* Layer 1 — structural checks */}
+          <div style={{ marginBottom: '20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {breakdown.layer1_passed
+                ? <CheckCircle size={16} style={{ color: 'var(--success-text)' }} />
+                : <AlertTriangle size={16} style={{ color: 'var(--warning-text)' }} />}
+              <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Layer 1 — Structural checks: {breakdown.layer1_passed ? 'Passed' : 'Issues found'}
+              </span>
+            </div>
+            {!breakdown.layer1_passed && layer1Issues.length > 0 && (
+              <ul style={{ margin: '8px 0 0', paddingLeft: '32px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {layer1Issues.map((issue, i) => (
+                  <li key={i} style={{ fontSize: 'var(--text-sm)', color: 'var(--warning-text)' }}>{issue}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Layer 2 — data consistency & language calibration (always shown) */}
+          <div style={{ marginBottom: '20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {layer2Issues.length === 0
+                ? <CheckCircle size={16} style={{ color: 'var(--success-text)' }} />
+                : <AlertTriangle size={16} style={{ color: 'var(--warning-text)' }} />}
+              <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Layer 2 — Data consistency: {layer2Issues.length === 0 ? 'Passed' : 'Issues found'}
+              </span>
+            </div>
+            {layer2Issues.length > 0 && (
+              <ul style={{ margin: '8px 0 0', paddingLeft: '32px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {layer2Issues.map((issue, i) => (
+                  <li key={i} style={{ fontSize: 'var(--text-sm)', color: 'var(--warning-text)' }}>{issue}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Layer 3 — independent AI reviewer */}
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {breakdown.layer3_passed
+                ? <CheckCircle size={16} style={{ color: 'var(--success-text)' }} />
+                : <AlertTriangle size={16} style={{ color: 'var(--warning-text)' }} />}
+              <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Layer 3 — Independent AI reviewer: {breakdown.layer3_passed ? 'Passed' : 'Concerns raised'}
+              </span>
+            </div>
+            {reviewerBullets.length > 0 && (
+              <div style={{ marginTop: '10px', background: 'var(--warning-bg)', border: '1px solid var(--warning-border)', borderRadius: '8px', padding: '12px 14px' }}>
+                <ul style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {reviewerBullets.map((note, i) => (
+                    <li key={i} style={{ fontSize: 'var(--text-sm)', color: 'var(--warning-text)', lineHeight: '1.5' }}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </Section>
+      )}
+
       {/* Section 2A — Amount Mismatches */}
       {section2a.length > 0 && (
         <Section title="Section 2A — Amount Mismatches" badge={section2a.length} badgeColor="risk">
@@ -299,6 +386,17 @@ export function ReconcileResult({ result }: Props) {
             These invoices are in your Purchase Register but absent from GSTR-2B. ITC cannot be claimed until the supplier files GSTR-1.
           </p>
           <InvoiceTable rows={section2c} expandedRow={expandedRow} setExpandedRow={setExpandedRow} />
+        </Section>
+      )}
+
+      {/* Duplicate entries in the Purchase Register (distinct from supplier-filing gaps) */}
+      {sectionDup.length > 0 && (
+        <Section title="Duplicate Entries in Purchase Register" badge={sectionDup.length} badgeColor="risk">
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: '16px' }}>
+            The same invoice number appears more than once under the same vendor in your Purchase Register.
+            Remove the duplicate before filing — claiming ITC twice on one invoice is a compliance risk.
+          </p>
+          <InvoiceTable rows={sectionDup} expandedRow={expandedRow} setExpandedRow={setExpandedRow} />
         </Section>
       )}
 
@@ -360,9 +458,21 @@ export function ReconcileResult({ result }: Props) {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
               <TableHead cols={['Vendor', 'GSTIN', 'Risk Tier', 'Match Rate', 'ITC At Risk', 'Invoices']} />
               <tbody>
-                {result.vendor_risk_scores.map((v) => (
+                {result.vendor_risk_scores.map((v) => {
+                  const isUnbooked =
+                    v.risk_tier === 'HIGH' &&
+                    parseFloat(String(v.itc_at_risk_inr || '0')) === 0 &&
+                    unbookedGstins.has(v.vendor_gstin)
+                  return (
                   <tr key={v.vendor_gstin} style={{ borderBottom: '1px solid var(--border-light)' }}>
-                    <td style={{ padding: '10px 12px', fontWeight: 500, color: 'var(--text-primary)' }}>{v.vendor_name || '—'}</td>
+                    <td style={{ padding: '10px 12px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                      {v.vendor_name || '—'}
+                      {isUnbooked && (
+                        <span style={{ display: 'block', marginTop: '4px', fontWeight: 400, fontSize: '11px', color: 'var(--text-tertiary)', lineHeight: '1.4', maxWidth: '260px' }}>
+                          Unbooked — invoice in GSTR-2B but not in your Purchase Register. Book this entry to claim ITC.
+                        </span>
+                      )}
+                    </td>
                     <td style={{ padding: '10px 12px', fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-secondary)' }}>{v.vendor_gstin}</td>
                     <td style={{ padding: '10px 12px' }}>
                       <span style={{
@@ -378,7 +488,8 @@ export function ReconcileResult({ result }: Props) {
                     <td style={{ padding: '10px 12px' }}><INRAmount amount={v.itc_at_risk_inr} variant={parseFloat(String(v.itc_at_risk_inr)) > 0 ? 'risk' : 'neutral'} /></td>
                     <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>{v.months_analysed ?? '—'}</td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>

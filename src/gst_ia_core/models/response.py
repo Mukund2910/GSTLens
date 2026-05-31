@@ -73,6 +73,8 @@ class AnalysisResult(BaseModel):
     requires_ca_review: bool
     reviewer_notes: Optional[str] = None
     layer1_validation_passed: bool
+    layer1_issues: list[str] = []  # specific structural-check failures, surfaced to the CA
     layer2_consistency_score: Decimal  # 0.0–1.0
+    layer2_issues: list[str] = []  # specific data-consistency/calibration failures
     layer3_review_passed: bool
     low_confidence_warning: Optional[str] = None  # Present only when confidence is LOW

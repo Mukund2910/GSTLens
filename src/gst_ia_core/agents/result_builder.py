@@ -183,7 +183,7 @@ class ResultBuilderNode:
                     mismatch=m,
                     vendor_summary=vendor_summary,
                     deadline_days=10,
-                    language='hi',
+                    language='en',  # English is the professional default; the CA can translate
                 )
                 if msg is not None:
                     messages.append(msg)
@@ -207,7 +207,9 @@ def _run_result_builder_impl(state: GraphState) -> dict:
     confidence = state.get('confidence_level', Confidence.LOW)
     breakdown = state.get('confidence_breakdown')
     layer1_passed = state.get('layer1_passed', False)
+    layer1_issues = state.get('layer1_issues', []) or []
     layer2_score = state.get('layer2_score', Decimal('0'))
+    layer2_issues = state.get('layer2_issues', []) or []
     layer3_passed = state.get('layer3_passed', False)
     reviewer_notes = state.get('reviewer_notes')
 
@@ -251,7 +253,9 @@ def _run_result_builder_impl(state: GraphState) -> dict:
         requires_ca_review=requires_ca_review,
         reviewer_notes=reviewer_notes,
         layer1_validation_passed=layer1_passed,
+        layer1_issues=layer1_issues,
         layer2_consistency_score=layer2_score,
+        layer2_issues=layer2_issues,
         layer3_review_passed=layer3_passed,
         low_confidence_warning=low_confidence_warning,
     )

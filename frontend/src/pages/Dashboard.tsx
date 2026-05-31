@@ -19,6 +19,7 @@ export function Dashboard() {
       setInitialized(true)
     })
     return unsub
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid])
 
   function handleClientCreated(clientId: string) {

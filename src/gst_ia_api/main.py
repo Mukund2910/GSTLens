@@ -39,6 +39,12 @@ def _load_dotenv() -> None:
 
 _load_dotenv()
 
+# ── Production safeguards (refuse to boot on unsafe defaults) ─────────────────
+# Runs after _load_dotenv() so .env values are visible. A no-op outside
+# GSTIA_ENV=production so dev / test / staging are unaffected.
+from gst_ia_api.safeguards import check_production_safeguards
+check_production_safeguards()
+
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -56,14 +62,57 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    """Pre-compile the LangGraph pipeline so the first request is fast."""
+    """Pre-compile the LangGraph pipeline, log the active timeout budget, and
+    on graceful shutdown wait up to 30s for in-flight webhook delivery threads
+    so their retries don't vanish on every deploy."""
+    # ── Startup ──────────────────────────────────────────────────────────────
+    try:
+        from gst_ia_core.config import GSTIASettings
+        s = GSTIASettings()
+        logger.info(
+            'startup.timeouts validator_s=%d parser_s=%d extractor_total_s=%d '
+            'llm_s=%d job_hard_s=%d webhook_s=%d webhook_retry_delays=%s',
+            s.validator_timeout_s,
+            s.parser_timeout_s,
+            s.extractor_total_timeout_s,
+            s.llm_timeout_s,
+            s.job_hard_timeout_s,
+            s.webhook_timeout_s,
+            list(s.webhook_retry_delays),
+        )
+    except Exception as exc:
+        logger.warning('startup.timeouts could not be logged: %s', exc)
+
+    if os.environ.get('GSTIA_DEV_AUTH_BYPASS', '').strip().lower() == 'true':
+        logger.warning(
+            'SECURITY: GSTIA_DEV_AUTH_BYPASS=true — '
+            'X-Dev-Tenant-ID header bypasses Firebase auth. NEVER enable in production.'
+        )
+
     try:
         from gst_ia_core.graph import build_graph
         build_graph()
         logger.info('main: LangGraph pipeline compiled successfully')
     except Exception as exc:
         logger.warning('main: graph pre-compilation failed (non-fatal): %s', exc)
+
     yield
+
+    # ── Shutdown ─────────────────────────────────────────────────────────────
+    # Wait for in-flight webhook delivery threads so their retries don't
+    # vanish when the container goes away. Anything still running after the
+    # grace period is logged with thread name (which carries event + webhook
+    # prefix) so the on-call has a starting point for the reaper.
+    try:
+        from gst_ia_api.webhook_delivery import join_inflight_webhook_threads
+        stragglers = join_inflight_webhook_threads(timeout=30.0)
+        for name in stragglers:
+            logger.error(
+                'shutdown.webhook_dangling thread=%s — retries lost on shutdown',
+                name,
+            )
+    except Exception as exc:
+        logger.warning('shutdown: webhook join failed: %s', exc)
 
 
 app = FastAPI(
@@ -76,11 +125,20 @@ app = FastAPI(
 )
 
 app.add_middleware(FirebaseAuthMiddleware)
+
+_cors_origins = [
+    o.strip()
+    for o in os.environ.get(
+        'GSTIA_CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://localhost:3000'
+    ).split(',')
+    if o.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=['*'],
-    allow_methods=['*'],
-    allow_headers=['*'],
+    allow_origins=_cors_origins,
+    allow_methods=['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allow_headers=['Authorization', 'Content-Type', 'X-Idempotency-Key', 'X-Request-ID', 'X-Tenant-ID'],
+    allow_credentials=False,
 )
 
 # ── Routers ────────────────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@
 -- ── Audit Events ─────────────────────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS audit_events (
-    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    id           UUID        DEFAULT gen_random_uuid(),
     tenant_id    UUID        NOT NULL,
     client_id    UUID,
     actor_id     UUID        NOT NULL,
@@ -13,7 +13,10 @@ CREATE TABLE IF NOT EXISTS audit_events (
     entity_id    UUID,
     event_data   JSONB       NOT NULL,   -- Full snapshot at time of event
     ip_address   INET,
-    created_at   TIMESTAMPTZ DEFAULT now()
+    created_at   TIMESTAMPTZ DEFAULT now(),
+    -- A partitioned table's PRIMARY KEY must include every partition-key column,
+    -- so the key is (id, created_at) rather than id alone.
+    PRIMARY KEY (id, created_at)
 ) PARTITION BY RANGE (created_at);
 
 -- Enforced at database level: no updates, no deletes

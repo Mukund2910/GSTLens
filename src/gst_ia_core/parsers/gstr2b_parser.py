@@ -296,11 +296,16 @@ class GSTR2BParser(BaseParser):
         col = _COL_B2B
         data_row = _find_data_start(ws, gstin_col=col['gstin'])
         records = []
+        # Rule 37A ITC-reversal rows force itc_available=False — the credit must be
+        # reversed, never claimed (GST_Reconciliation_Logic Ch 2.2, sheet table line 96).
+        is_reversal = supply_type == SupplyType.ITC_REVERSAL
         for row in ws.iter_rows(min_row=data_row, values_only=True):
             gstin = _cell_str(row, col['gstin']).upper()
             if not _GSTIN_RE.match(gstin):
                 continue
-            itcavl = 'N' if is_rejected else _yes_no(_cell(row, col['itcavl']))
+            itcavl = 'N' if (is_rejected or is_reversal) else _yes_no(_cell(row, col['itcavl']))
+            blocked_reason = ('IMS_REJECTED' if is_rejected
+                              else ('ITC_REVERSAL_37A' if is_reversal else None))
             filing_dt = normalise_date(_excel_date_str(_cell(row, col['filing_date'])))
             try:
                 rec = self._build_record(
@@ -319,7 +324,7 @@ class GSTR2BParser(BaseParser):
                     rchrg=_yes_no(_cell(row, col['rchrg'])),
                     diffprcnt=None,
                     filing_date=filing_dt,
-                    itc_blocked_reason='IMS_REJECTED' if is_rejected else None,
+                    itc_blocked_reason=blocked_reason,
                     vendor_name=_cell_str(row, col['name']) or None,
                 )
                 records.append(rec)
@@ -338,10 +343,14 @@ class GSTR2BParser(BaseParser):
         col = _COL_B2BA
         data_row = _find_data_start(ws, gstin_col=col['gstin'], default_row=8)
         records = []
+        # ITC-reversal amendments force itc_available=False (Ch 2.2, line 96).
+        is_reversal = supply_type == SupplyType.ITC_REVERSAL
         for row in ws.iter_rows(min_row=data_row, values_only=True):
             gstin = _cell_str(row, col['gstin']).upper()
             if not _GSTIN_RE.match(gstin):
                 continue
+            blocked_reason = ('IMS_REJECTED' if is_rejected
+                              else ('ITC_REVERSAL_37A' if is_reversal else None))
             try:
                 rec = self._build_record(
                     supply_type=supply_type,
@@ -354,12 +363,12 @@ class GSTR2BParser(BaseParser):
                     sgst=_dec(_cell(row, col['sgst'])),
                     cess=_dec(_cell(row, col['cess'])),
                     gst_rate=Decimal('0'),
-                    itcavl='N' if is_rejected else 'Y',
+                    itcavl='N' if (is_rejected or is_reversal) else 'Y',
                     elgblitc=None,
                     rchrg=_yes_no(_cell(row, col['rchrg'])),
                     diffprcnt=None,
                     filing_date=None,
-                    itc_blocked_reason='IMS_REJECTED' if is_rejected else None,
+                    itc_blocked_reason=blocked_reason,
                     vendor_name=_cell_str(row, col['name']) or None,
                 )
                 records.append(rec)
@@ -998,8 +1007,11 @@ class GSTR2BParser(BaseParser):
             gstin = supplier.get('ctin', '')
             for nt in supplier.get('nt') or []:
                 itms = nt.get('itms') or []
+                # typ='C' → credit note (CDNR), typ='D' → debit note (DNR) — Logic Ch 3.5
+                typ = nt.get('typ', 'C')
+                supply_type = SupplyType.CDNR if typ == 'C' else SupplyType.DNR
                 records.append(self._build_record(
-                    supply_type=SupplyType.CDNR,
+                    supply_type=supply_type,
                     supplier_gstin=gstin,
                     invoice_number=nt.get('ntnum', ''),
                     invoice_date_raw=nt.get('dt', ''),

@@ -59,7 +59,7 @@ async def upload_file(
     if failure is not None:
         reason, detail = failure
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(reason),
         )
 

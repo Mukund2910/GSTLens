@@ -46,6 +46,7 @@ class AnomalyDetector:
         self,
         gstr2b_records: list[InvoiceRecord],
         period_str: str,
+        pr_records: Optional[list[InvoiceRecord]] = None,
     ) -> list[AnomalyFlag]:
         period = _parse_period(period_str) if period_str else None
         flags: list[AnomalyFlag] = []
@@ -55,6 +56,8 @@ class AnomalyDetector:
         flags.extend(self._check_duplicate_invoice_numbers(gstr2b_records))
         if period:
             flags.extend(self._check_out_of_period(gstr2b_records, period))
+        if pr_records:
+            flags.extend(self._check_duplicate_voucher_pr(pr_records))
 
         return flags
 
@@ -182,17 +185,9 @@ class AnomalyDetector:
         records: list[InvoiceRecord],
         period: tuple[int, int],
     ) -> list[AnomalyFlag]:
-        """Flag invoices whose date is significantly before the GSTR-2B period."""
+        """Flag invoices whose date is more than 1 calendar month before the GSTR-2B period."""
         period_month, period_year = period
         period_start = date(period_year, period_month, 1)
-        cutoff = date(period_year, period_month - 1 if period_month > 1 else 12,
-                      1 if period_month > 1 else 1)
-        # Allow invoices up to 2 months before period start
-        hard_cutoff = date(
-            period_year - (1 if period_month <= 2 else 0),
-            (period_month - 2) % 12 or 12,
-            1,
-        )
 
         flags: list[AnomalyFlag] = []
         flagged_keys: set[tuple[str, str]] = set()
@@ -200,23 +195,59 @@ class AnomalyDetector:
         for r in records:
             if r.supply_type not in {SupplyType.B2B, SupplyType.B2BA, SupplyType.ECO}:
                 continue
-            if r.invoice_date < hard_cutoff:
-                key = (r.vendor_gstin, r.invoice_number)
-                if key in flagged_keys:
-                    continue
-                flagged_keys.add(key)
-                name = r.vendor_name or r.vendor_gstin
-                age_days = (period_start - r.invoice_date).days
-                flags.append(AnomalyFlag(
-                    anomaly_type='OUT_OF_PERIOD',
-                    severity='LOW',
-                    supplier_gstin=r.vendor_gstin,
-                    supplier_name=name,
-                    invoice_number=r.invoice_number,
-                    description=(
-                        f'{name}: invoice {r.invoice_number!r} dated {r.invoice_date} '
-                        f'is {age_days} days before the GSTR-2B period — '
-                        f'possibly a backdated or old invoice being claimed late.'
-                    ),
-                ))
+            # Calendar months the invoice precedes the period
+            months_old = (
+                (period_start.year * 12 + period_start.month)
+                - (r.invoice_date.year * 12 + r.invoice_date.month)
+            )
+            if months_old <= 1:
+                continue
+            key = (r.vendor_gstin, r.invoice_number)
+            if key in flagged_keys:
+                continue
+            flagged_keys.add(key)
+            name = r.vendor_name or r.vendor_gstin
+            severity = 'HIGH' if months_old > 3 else 'MEDIUM'
+            flags.append(AnomalyFlag(
+                anomaly_type='OUT_OF_PERIOD',
+                severity=severity,
+                supplier_gstin=r.vendor_gstin,
+                supplier_name=name,
+                invoice_number=r.invoice_number,
+                description=(
+                    f'{name}: invoice {r.invoice_number!r} dated {r.invoice_date} '
+                    f'is {months_old} month(s) before the GSTR-2B period — '
+                    f'possibly a backdated or old invoice being claimed late.'
+                ),
+            ))
+        return flags
+
+    # ── Duplicate voucher numbers in PR ──────────────────────────────────────
+
+    def _check_duplicate_voucher_pr(
+        self,
+        pr_records: list[InvoiceRecord],
+    ) -> list[AnomalyFlag]:
+        """Flag invoice/voucher numbers that appear more than once in the purchase register."""
+        seen: dict[tuple[str, str], list[InvoiceRecord]] = defaultdict(list)
+        for r in pr_records:
+            key = (r.vendor_gstin.strip().upper(), r.invoice_number.strip().upper())
+            seen[key].append(r)
+
+        flags: list[AnomalyFlag] = []
+        for (gstin, inv_num), recs in seen.items():
+            if len(recs) < 2:
+                continue
+            name = recs[0].vendor_name or gstin or 'UNKNOWN'
+            flags.append(AnomalyFlag(
+                anomaly_type='DUPLICATE_VCH_PR',
+                severity='HIGH',
+                supplier_gstin=gstin,
+                supplier_name=name,
+                invoice_number=inv_num,
+                description=(
+                    f'{name}: voucher/invoice {inv_num!r} appears {len(recs)} times in the '
+                    f'purchase register — possible duplicate entry or data import error.'
+                ),
+            ))
         return flags

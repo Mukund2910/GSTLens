@@ -63,10 +63,14 @@ class VendorScorer:
 
     @staticmethod
     def _gstin(result: MatchResult) -> str:
-        if result.pr_ref:
-            return result.pr_ref.vendor_gstin
-        if result.gstr2b_ref:
+        # Always prefer GSTR-2B GSTIN — it is authoritative (direct from GSTN portal).
+        # PR GSTIN is '' for Tally exports or may be a misparse of an amount column.
+        if result.gstr2b_ref and result.gstr2b_ref.vendor_gstin:
             return result.gstr2b_ref.vendor_gstin
+        if result.pr_ref and result.pr_ref.vendor_gstin:
+            gstin = result.pr_ref.vendor_gstin.strip()
+            if len(gstin) == 15 and gstin[:2].isdigit():
+                return gstin
         return ''
 
     @staticmethod

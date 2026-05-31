@@ -63,7 +63,7 @@ def export_audit(
             from_dt = datetime.strptime(from_date, '%Y-%m-%d').replace(tzinfo=timezone.utc)
         except ValueError:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f'Invalid from date: {from_date!r}. Expected YYYY-MM-DD.',
             )
 
@@ -75,7 +75,7 @@ def export_audit(
             )
         except ValueError:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f'Invalid to date: {to_date!r}. Expected YYYY-MM-DD.',
             )
 
@@ -87,7 +87,7 @@ def export_audit(
             to_dt=to_dt,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc))
 
     return StreamingResponse(
         _ndjson_stream(records),

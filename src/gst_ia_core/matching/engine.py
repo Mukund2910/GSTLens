@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import date
 from decimal import Decimal
 from typing import Generator, Optional
@@ -12,6 +13,12 @@ from gst_ia_core.matching.fuzzy_matcher import (
     fuzzy_invoice_similarity,
 )
 from gst_ia_core.matching.gstin_validator import validate_gstin
+from gst_ia_core.matching.match_guards import (
+    amount_collision_risk,
+    check_invoice_number_collision,
+    classify_period_mismatch,
+    detect_decimal_shift,
+)
 from gst_ia_core.matching.normaliser import (
     normalise_invoice_number,
     normalise_vendor_name,
@@ -34,6 +41,8 @@ _DATE_WINDOW_DAYS = 45              # max calendar-day gap for Pass 4
 _AMOUNT_PCT_TOLERANCE = Decimal('2')  # 2% tolerance for Pass 2
 _VENDOR_NAME_THRESHOLD = 80.0       # Pass 3 vendor name similarity floor
 _NAME_INV_THRESHOLD = 80.0          # Pass 3 invoice similarity floor (lower — name already anchors)
+
+logger = logging.getLogger(__name__)
 
 # Supply types eligible for matching against purchase register
 _MATCHABLE = frozenset({
@@ -75,6 +84,21 @@ def _amount_within_pct(a: Decimal, b: Decimal, pct: Decimal) -> bool:
     return abs(a - b) / larger * 100 <= pct
 
 
+def _parse_period_ym(period_str: Optional[str]) -> Optional[tuple[int, int]]:
+    """Parse '042026' / '04-2026' / '2026-04' → (year, month). Returns None on failure."""
+    if not period_str:
+        return None
+    s = period_str.strip().replace('-', '').replace('/', '')
+    if len(s) == 6:
+        try:
+            if int(s[:2]) <= 12:
+                return int(s[2:]), int(s[:2])     # MMYYYY
+            return int(s[:4]), int(s[4:])         # YYYYMM
+        except ValueError:
+            return None
+    return None
+
+
 # ── Engine ────────────────────────────────────────────────────────────────────
 
 class ReconcileEngine:
@@ -97,7 +121,22 @@ class ReconcileEngine:
     ) -> ReconcileResult:
         matchable_2b = [r for r in gstr2b_records if r.supply_type in _MATCHABLE]
         cdnr_records  = [r for r in gstr2b_records if r.supply_type in _CDNR_TYPES]
-        results = list(self._match_generator(pr_records, matchable_2b))
+        period_ym = _parse_period_ym(period)
+        # Per-call collection of guard anomalies (collision detections etc.)
+        self._guard_anomalies: list[dict] = []
+        # Per-pass match attribution — investigation aid so the operator can see
+        # which pass contributes the most matches before deciding to tune thresholds.
+        self._pass_counts: dict[str, int] = {
+            'pass_1': 0, 'pass_1b': 0, 'pass_2': 0,
+            'pass_3': 0, 'pass_4': 0, 'pass_4b': 0,
+        }
+        results = list(self._match_generator(pr_records, matchable_2b, period_ym))
+        pc = self._pass_counts
+        logger.info(
+            'reconciliation.pass_breakdown pass_1=%s pass_1b=%s pass_2=%s '
+            'pass_3=%s pass_4=%s pass_4b=%s',
+            pc['pass_1'], pc['pass_1b'], pc['pass_2'], pc['pass_3'], pc['pass_4'], pc['pass_4b'],
+        )
         return self._build_result(results, pr_records, gstr2b_records, cdnr_records, period)
 
     # ── Main generator ────────────────────────────────────────────────────────
@@ -106,6 +145,7 @@ class ReconcileEngine:
         self,
         pr_records: list[InvoiceRecord],
         gstr2b_records: list[InvoiceRecord],
+        period_ym: Optional[tuple[int, int]] = None,
     ) -> Generator[MatchResult, None, None]:
 
         # ── Pre-flight: detect PR duplicates ─────────────────────────────────
@@ -193,6 +233,7 @@ class ReconcileEngine:
                 j, gstr2b = gstr2b_exact[key]
                 pr_done.add(i)
                 gstr2b_done.add(j)
+                self._pass_counts['pass_1'] += 1
                 yield self._classify_pair(pr, gstr2b, MatchStatus.MATCHED, 'exact')
 
         # ── Pass 1b: Date-mismatch (exact normalised invoice, wrong date) ─────
@@ -212,11 +253,12 @@ class ReconcileEngine:
                 pr_done.add(i)
                 gstr2b_done.add(j)
                 live_2b = [(jj, gg) for jj, gg in live_2b if jj != j]
+                self._pass_counts['pass_1b'] += 1
                 yield MatchResult(
                     match_status=MatchStatus.DATE_MISMATCH,
                     pr_ref=_ref(pr),
                     gstr2b_ref=_ref(g),
-                    itc_at_risk=pr.itc_eligible_amount,
+                    itc_at_risk=g.total_tax,
                     itc_confirmed=Decimal('0'),
                     itc_pending_confirmation=Decimal('0'),
                     mismatch_fields=['invoice_date'],
@@ -256,6 +298,7 @@ class ReconcileEngine:
                 pr_done.add(i)
                 gstr2b_done.add(j)
                 live_2b = [(jj, g) for jj, g in live_2b if jj != j]
+                self._pass_counts['pass_2'] += 1
                 result = self._classify_pair(pr, gstr2b, MatchStatus.FUZZY_MATCH, 'fuzzy_inv')
                 # stamp similarity in mismatch_details for CA review
                 result.mismatch_details['similarity_pct'] = str(round(best_score, 1))
@@ -275,7 +318,8 @@ class ReconcileEngine:
             if not pr_name_norm:
                 continue
 
-            best_score = 0.0
+            best_combined = 0.0
+            best_inv_score = 0.0
             best_name_score = 0.0
             best: Optional[tuple[int, InvoiceRecord]] = None
 
@@ -290,35 +334,111 @@ class ReconcileEngine:
                 if inv_score < _NAME_INV_THRESHOLD:
                     continue
                 combined = (name_score + inv_score) / 2
-                if combined > best_score:
-                    best_score = combined
+                if combined > best_combined:
+                    best_combined = combined
+                    best_inv_score = inv_score
                     best_name_score = name_score
                     best = (j, g)
 
             if best is not None:
                 j, gstr2b = best
+
+                # Pass 3 collision guard: if the same normalised invoice number
+                # appears under multiple 2B GSTINs AND the name match isn't very
+                # confident, leave as unmatched and surface an anomaly.
+                collision_count = check_invoice_number_collision(
+                    pr.invoice_number,
+                    pr.vendor_name or '',
+                    gstr2b_records,
+                    normalise_invoice_number,
+                )
+                if collision_count > 1 and best_name_score < 95.0:
+                    self._guard_anomalies.append({
+                        'type':     'INVOICE_NUMBER_COLLISION',
+                        'severity': 'HIGH',
+                        'detail':   (
+                            f'Invoice {pr.invoice_number!r} appears under '
+                            f'{collision_count} different GSTINs in GSTR-2B. '
+                            f'Name match score {best_name_score:.0f}% is insufficient '
+                            f'to confirm. Manual review required.'
+                        ),
+                        'vendor':         pr.vendor_name or '',
+                        'invoice_number': pr.invoice_number,
+                    })
+                    # Do NOT commit — pr_done not updated; falls to IN_PR_NOT_2B later
+                    continue
+
                 pr_done.add(i)
                 gstr2b_done.add(j)
                 live_2b = [(jj, g) for jj, g in live_2b if jj != j]
-                yield MatchResult(
-                    match_status=MatchStatus.PROBABLE_MATCH,
-                    pr_ref=_ref(pr),
-                    gstr2b_ref=_ref(gstr2b),
-                    itc_at_risk=Decimal('0'),
-                    itc_confirmed=Decimal('0'),
-                    itc_pending_confirmation=gstr2b.itc_eligible_amount,
-                    mismatch_fields=['vendor_gstin'],
-                    mismatch_details={
-                        'match_method': 'vendor_name_fallback',
-                        'name_similarity_pct': str(round(best_name_score, 1)),
-                        'pr_name': pr.vendor_name or '',
-                        'gstr2b_name': gstr2b.vendor_name or '',
-                        'gstr2b_gstin': gstr2b.vendor_gstin,
-                    },
-                    action_required='Add vendor GSTIN to purchase register and confirm match',
-                    requires_human_confirmation=True,
-                    match_basis='name_fallback',
-                )
+                self._pass_counts['pass_3'] += 1
+
+                amount_diff = abs(pr.total_value - gstr2b.total_value)
+
+                if best_inv_score >= 95.0 and amount_diff <= _AMOUNT_TOLERANCE:
+                    # Tier 1: invoice numbers essentially identical + amounts agree → MATCHED
+                    yield MatchResult(
+                        match_status=MatchStatus.MATCHED,
+                        pr_ref=_ref(pr),
+                        gstr2b_ref=_ref(gstr2b),
+                        itc_at_risk=Decimal('0'),
+                        itc_confirmed=gstr2b.itc_eligible_amount,
+                        itc_pending_confirmation=Decimal('0'),
+                        mismatch_fields=[],
+                        mismatch_details={
+                            'match_method': 'name_fallback_exact_inv',
+                            'inv_similarity_pct': str(round(best_inv_score, 1)),
+                            'name_similarity_pct': str(round(best_name_score, 1)),
+                            'note': 'Invoice numbers match; GSTIN absent from PR — add GSTIN to PR',
+                        },
+                        action_required='Add vendor GSTIN to purchase register',
+                        requires_human_confirmation=False,
+                        match_basis='name_fallback_exact_inv',
+                    )
+                elif best_inv_score >= 80.0 and _amount_within_pct(
+                    pr.total_value, gstr2b.total_value, _AMOUNT_PCT_TOLERANCE
+                ):
+                    # Tier 2: invoice numbers close + amounts within 2% → FUZZY_MATCH
+                    yield MatchResult(
+                        match_status=MatchStatus.FUZZY_MATCH,
+                        pr_ref=_ref(pr),
+                        gstr2b_ref=_ref(gstr2b),
+                        itc_at_risk=Decimal('0'),
+                        itc_confirmed=gstr2b.itc_eligible_amount,
+                        itc_pending_confirmation=Decimal('0'),
+                        mismatch_fields=['vendor_gstin'],
+                        mismatch_details={
+                            'match_method': 'name_fallback_fuzzy_inv',
+                            'inv_similarity_pct': str(round(best_inv_score, 1)),
+                            'name_similarity_pct': str(round(best_name_score, 1)),
+                            'note': 'Invoice numbers close; GSTIN absent from PR',
+                        },
+                        action_required='Verify invoice and add vendor GSTIN to purchase register',
+                        requires_human_confirmation=True,
+                        match_basis='name_fallback_fuzzy_inv',
+                    )
+                else:
+                    # Tier 3: name anchors match but invoice/amount uncertain → PROBABLE_MATCH
+                    yield MatchResult(
+                        match_status=MatchStatus.PROBABLE_MATCH,
+                        pr_ref=_ref(pr),
+                        gstr2b_ref=_ref(gstr2b),
+                        itc_at_risk=Decimal('0'),
+                        itc_confirmed=Decimal('0'),
+                        itc_pending_confirmation=gstr2b.itc_eligible_amount,
+                        mismatch_fields=['vendor_gstin'],
+                        mismatch_details={
+                            'match_method': 'vendor_name_fallback',
+                            'inv_similarity_pct': str(round(best_inv_score, 1)),
+                            'name_similarity_pct': str(round(best_name_score, 1)),
+                            'pr_name': pr.vendor_name or '',
+                            'gstr2b_name': gstr2b.vendor_name or '',
+                            'gstr2b_gstin': gstr2b.vendor_gstin,
+                        },
+                        action_required='Add vendor GSTIN to purchase register and confirm match',
+                        requires_human_confirmation=True,
+                        match_basis='name_fallback',
+                    )
 
         # ── Pass 4: Amount fallback (GSTIN + amount ≤₹1 + date ≤45d + inv ≥85%)
         live_2b = [(j, g) for j, g in enumerate(gstr2b_records) if j not in gstr2b_done]
@@ -345,6 +465,7 @@ class ReconcileEngine:
                 pr_done.add(i)
                 gstr2b_done.add(j)
                 live_2b = [(jj, g) for jj, g in live_2b if jj != j]
+                self._pass_counts['pass_4'] += 1
                 yield MatchResult(
                     match_status=MatchStatus.PROBABLE_MATCH,
                     pr_ref=_ref(pr),
@@ -362,9 +483,9 @@ class ReconcileEngine:
                     match_basis='amount_fallback',
                 )
 
-        # ── Pass 4b: Amount-only fallback (GSTIN + amount ≤₹1 + date ≤45d, NO invoice check)
-        # Covers Tally-voucher-number vs supplier's own invoice numbering (e.g. "922" vs
-        # "AKG25-26HB1205") where invoice similarity is near-zero but GSTIN+amount match.
+        # ── Pass 4b: Amount-only fallback ─────────────────────────────────────
+        # (a) PR has GSTIN: exact GSTIN + amount ≤₹1 + date ≤45d (Tally voucher vs supplier inv)
+        # (b) PR has NO GSTIN: vendor name ≥75% + amount ≤₹1 + date ≤45d (AKG-style mismatches)
         live_2b = [(j, g) for j, g in enumerate(gstr2b_records) if j not in gstr2b_done]
 
         for i, pr in enumerate(pr_records):
@@ -372,9 +493,22 @@ class ReconcileEngine:
                 continue
             best_4b: Optional[tuple[int, InvoiceRecord]] = None
             best_days_4b = 999
+            is_no_gstin = i in pr_no_gstin
+            pr_name_norm_4b = normalise_vendor_name(pr.vendor_name or '') if is_no_gstin else ''
+
             for j, g in live_2b:
-                if _norm(g.vendor_gstin) != _norm(pr.vendor_gstin):
-                    continue
+                if is_no_gstin:
+                    if not pr_name_norm_4b:
+                        continue
+                    g_name_norm = normalise_vendor_name(g.vendor_name or '')
+                    if not g_name_norm:
+                        continue
+                    if fuzz.token_set_ratio(pr_name_norm_4b, g_name_norm) < 75:
+                        continue
+                else:
+                    if _norm(g.vendor_gstin) != _norm(pr.vendor_gstin):
+                        continue
+
                 if abs(pr.total_value - g.total_value) > _AMOUNT_TOLERANCE:
                     continue
                 days = _days_apart(pr.invoice_date, g.invoice_date)
@@ -389,6 +523,30 @@ class ReconcileEngine:
                 pr_done.add(i)
                 gstr2b_done.add(j)
                 live_2b = [(jj, g) for jj, g in live_2b if jj != j]
+                self._pass_counts['pass_4b'] += 1
+                match_method = 'amount_name_only' if is_no_gstin else 'amount_gstin_only'
+
+                base_note = (
+                    'Matched on vendor name + amount. Add GSTIN to PR.'
+                    if is_no_gstin else
+                    'Invoice numbers differ — likely Tally voucher no. vs supplier invoice no.'
+                )
+                details = {
+                    'match_method': match_method,
+                    'pr_invoice': pr.invoice_number,
+                    'gstr2b_invoice': gstr2b.invoice_number,
+                    'note': base_note,
+                }
+
+                # Pass 4b collision guard: when the amount is non-distinctive,
+                # flag for manual review.
+                if amount_collision_risk(pr, gstr2b, pr_records, gstr2b_records):
+                    details['amount_collision_risk'] = 'true'
+                    details['note'] = (
+                        base_note + ' [WARNING] Several other invoices share this '
+                        'amount — manual review required.'
+                    )
+
                 yield MatchResult(
                     match_status=MatchStatus.PROBABLE_MATCH,
                     pr_ref=_ref(pr),
@@ -396,16 +554,11 @@ class ReconcileEngine:
                     itc_at_risk=Decimal('0'),
                     itc_confirmed=Decimal('0'),
                     itc_pending_confirmation=gstr2b.itc_eligible_amount,
-                    mismatch_fields=['invoice_number'],
-                    mismatch_details={
-                        'match_method': 'amount_gstin_only',
-                        'pr_invoice': pr.invoice_number,
-                        'gstr2b_invoice': gstr2b.invoice_number,
-                        'note': 'Invoice numbers differ — likely Tally voucher no. vs supplier invoice no.',
-                    },
+                    mismatch_fields=['invoice_number'] + (['vendor_gstin'] if is_no_gstin else []),
+                    mismatch_details=details,
                     action_required='Confirm invoice number with vendor before claiming ITC',
                     requires_human_confirmation=True,
-                    match_basis='amount_gstin_only',
+                    match_basis=match_method,
                 )
 
         # ── IN_PR_NOT_2B ──────────────────────────────────────────────────────
@@ -431,6 +584,10 @@ class ReconcileEngine:
         for j, g in enumerate(gstr2b_records):
             if j in gstr2b_done:
                 continue
+            details: dict = {}
+            if period_ym is not None:
+                py, pm = period_ym
+                details['period_classification'] = classify_period_mismatch(g, py, pm)
             yield MatchResult(
                 match_status=MatchStatus.IN_2B_NOT_PR,
                 pr_ref=None,
@@ -439,7 +596,7 @@ class ReconcileEngine:
                 itc_confirmed=Decimal('0'),
                 itc_pending_confirmation=Decimal('0'),
                 mismatch_fields=[],
-                mismatch_details={},
+                mismatch_details=details,
                 action_required='Check if this invoice should be in your purchase register',
                 requires_human_confirmation=False,
                 match_basis=None,
@@ -471,7 +628,7 @@ class ReconcileEngine:
             return MatchResult(
                 match_status=MatchStatus.ITC_BLOCKED,
                 pr_ref=_ref(pr), gstr2b_ref=_ref(gstr2b),
-                itc_at_risk=gstr2b.itc_eligible_amount, itc_confirmed=Decimal('0'),
+                itc_at_risk=gstr2b.total_tax, itc_confirmed=Decimal('0'),
                 itc_pending_confirmation=Decimal('0'),
                 mismatch_fields=['itc_available'],
                 mismatch_details={
@@ -483,17 +640,17 @@ class ReconcileEngine:
                 match_basis=match_basis,
             )
 
-        amount_diff = abs(pr.total_value - gstr2b.total_value)
+        amount_diff = abs(pr.total_tax - gstr2b.total_tax)
         if amount_diff > _AMOUNT_TOLERANCE:
             return MatchResult(
                 match_status=MatchStatus.AMOUNT_MISMATCH,
                 pr_ref=_ref(pr), gstr2b_ref=_ref(gstr2b),
-                itc_at_risk=pr.itc_eligible_amount, itc_confirmed=Decimal('0'),
+                itc_at_risk=gstr2b.total_tax, itc_confirmed=Decimal('0'),
                 itc_pending_confirmation=Decimal('0'),
-                mismatch_fields=['total_value'],
+                mismatch_fields=['total_tax'],
                 mismatch_details={
-                    'pr_amount': str(pr.total_value),
-                    'gstr2b_amount': str(gstr2b.total_value),
+                    'pr_amount': str(pr.total_tax),
+                    'gstr2b_amount': str(gstr2b.total_tax),
                     'difference': str(amount_diff),
                 },
                 action_required='Reconcile invoice amount with vendor',
@@ -529,6 +686,27 @@ class ReconcileEngine:
                 },
                 action_required='Claim only the eligible ITC portion',
                 requires_human_confirmation=False,
+                match_basis=match_basis,
+            )
+
+        # Decimal-shift guard — catches 10× / 100× data-entry errors that slipped
+        # past the total_tax mismatch check (taxable shifted but tax happens to match).
+        is_shift, correct_amount = detect_decimal_shift(pr, gstr2b)
+        if is_shift:
+            return MatchResult(
+                match_status=MatchStatus.AMOUNT_MISMATCH,
+                pr_ref=_ref(pr), gstr2b_ref=_ref(gstr2b),
+                itc_at_risk=gstr2b.total_tax, itc_confirmed=Decimal('0'),
+                itc_pending_confirmation=Decimal('0'),
+                mismatch_fields=['total_value'],
+                mismatch_details={
+                    'pr_amount': str(pr.total_value),
+                    'gstr2b_amount': str(gstr2b.total_value),
+                    'correct_amount': str(correct_amount),
+                    'note': 'Possible 10× data entry error',
+                },
+                action_required='Verify amount — likely decimal-shift typo in PR',
+                requires_human_confirmation=True,
                 match_basis=match_basis,
             )
 
@@ -575,7 +753,10 @@ class ReconcileEngine:
         # ── Build CDNR notes and adjust safe ITC ─────────────────────────────
         cdnr_notes: list[CDNRNote] = []
         for r in cdnr_records:
-            is_credit = r.itc_blocked_reason == 'CREDIT_NOTE' or not r.itc_available
+            # Credit notes (CDNR/CDNA) always reduce ITC; debit notes (DNR) always increase.
+            # Do NOT use itc_available — the portal sets itc_available=True on valid credit
+            # notes (meaning the reduction IS valid), which is opposite to what we need here.
+            is_credit = r.supply_type in (SupplyType.CDNR, SupplyType.CDNA)
             itc_impact = -r.total_tax if is_credit else r.total_tax
             cdnr_notes.append(CDNRNote(
                 supplier_gstin=r.vendor_gstin,
@@ -592,11 +773,24 @@ class ReconcileEngine:
         # Safe ITC = confirmed from B2B matches + net CDNR adjustments
         itc_safe_net = itc_safe + cdnr_net
 
+        # ── Permanent operational diagnostic (Ch 9 ITC summary breakdown) ─────
+        # Lets an operator see the full ITC computation without reading code.
+        # Do NOT remove — this is intentional production logging.
+        logger.info(
+            'reconciliation.itc_summary '
+            'itc_confirmed_gross=%s cdnr_impact=%s itc_safe_net=%s itc_at_risk=%s '
+            'itc_pending=%s matched=%s fuzzy=%s probable=%s in_pr_not_2b=%s in_2b_not_pr=%s',
+            itc_safe, cdnr_net, itc_safe_net, itc_at_risk, itc_pending,
+            count(MatchStatus.MATCHED), count(MatchStatus.FUZZY_MATCH),
+            count(MatchStatus.PROBABLE_MATCH), count(MatchStatus.IN_PR_NOT_2B),
+            count(MatchStatus.IN_2B_NOT_PR),
+        )
+
         # ── Anomaly detection ─────────────────────────────────────────────────
         anomaly_log: list[AnomalyFlag] = []
-        if gstr2b_records:
+        if gstr2b_records or pr_records:
             try:
-                anomaly_log = AnomalyDetector().detect(gstr2b_records, period or '')
+                anomaly_log = AnomalyDetector().detect(gstr2b_records, period or '', pr_records)
             except Exception:
                 pass  # anomaly detection is best-effort
 

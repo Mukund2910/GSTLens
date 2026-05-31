@@ -66,6 +66,16 @@ class FirebaseAuthMiddleware(BaseHTTPMiddleware):
         if request.url.path in _SKIP_PATHS:
             return await call_next(request)
 
+        # Dev auth bypass: GSTIA_DEV_AUTH_BYPASS=true + X-Dev-Tenant-ID → skip Firebase auth.
+        # safeguards.py prevents this from activating in production.
+        if os.environ.get('GSTIA_DEV_AUTH_BYPASS', '').strip().lower() == 'true':
+            dev_tenant = request.headers.get('X-Dev-Tenant-ID')
+            if dev_tenant:
+                request.state.tenant_id = dev_tenant
+                request.state.firebase_uid = f'dev:{dev_tenant}'
+                request.state.plan = 'starter'
+                return await call_next(request)
+
         auth_header: Optional[str] = request.headers.get('Authorization')
         if not auth_header or not auth_header.startswith('Bearer '):
             return JSONResponse(
@@ -74,22 +84,48 @@ class FirebaseAuthMiddleware(BaseHTTPMiddleware):
             )
 
         token = auth_header.split(' ', 1)[1]
+
+        # 1) Firebase ID token (production path)
         try:
             decoded = firebase_auth.verify_id_token(token)
+            firebase_uid: str = decoded['uid']
+            tenant_id = await _get_or_create_tenant(firebase_uid, decoded.get('email', ''))
+            request.state.firebase_uid = firebase_uid
+            request.state.tenant_id    = tenant_id
+            request.state.plan         = decoded.get('plan', 'starter')
+            return await call_next(request)
         except firebase_auth.ExpiredIdTokenError:
-            return JSONResponse(status_code=403, content={'detail': 'Firebase token expired', 'error_code': 'AUTH_EXPIRED'})
-        except firebase_auth.InvalidIdTokenError as exc:
-            logger.warning('firebase_verify: invalid token: %s', exc)
-            return JSONResponse(status_code=403, content={'detail': 'Invalid Firebase token', 'error_code': 'AUTH_INVALID'})
+            return JSONResponse(
+                status_code=403,
+                content={'detail': 'Firebase token expired', 'error_code': 'AUTH_EXPIRED'},
+            )
+        except firebase_auth.InvalidIdTokenError:
+            pass   # fall through to HS256
+        except Exception:
+            pass   # fall through to HS256
+
+        # 2) HS256 JWT (dev / test path — issued by gst_ia_api.auth.create_access_token)
+        secret = os.environ.get('JWT_SECRET_KEY') or 'dev_secret_change_in_production'
+        try:
+            from gst_ia_api.auth import decode_access_token
+            claims = decode_access_token(token, secret_key=secret)
         except Exception as exc:
-            logger.error('firebase_verify: unexpected error: %s', exc)
-            return JSONResponse(status_code=403, content={'detail': 'Auth verification failed', 'error_code': 'AUTH_ERROR'})
+            logger.warning('firebase_verify: token rejected by both verifiers: %s', exc)
+            return JSONResponse(
+                status_code=403,
+                content={'detail': 'Invalid token', 'error_code': 'AUTH_INVALID'},
+            )
 
-        firebase_uid: str = decoded['uid']
-        tenant_id = await _get_or_create_tenant(firebase_uid, decoded.get('email', ''))
+        sub = claims.get('sub')
+        if not sub:
+            return JSONResponse(
+                status_code=403,
+                content={'detail': 'Token missing sub claim', 'error_code': 'AUTH_INVALID'},
+            )
 
-        request.state.firebase_uid = firebase_uid
-        request.state.tenant_id    = tenant_id
+        request.state.firebase_uid = sub
+        request.state.tenant_id    = sub
+        request.state.plan         = claims.get('plan', 'starter')
         return await call_next(request)
 
 

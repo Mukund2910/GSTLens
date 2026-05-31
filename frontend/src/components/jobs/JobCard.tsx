@@ -38,6 +38,7 @@ export function JobCard({ jobStatus, onCancel, onDelete }: Props) {
   // Auto-load when job completes
   useEffect(() => {
     if (jobStatus.status === 'complete') loadResult()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobStatus.status, jobStatus.result])
 
   const statusStyle = STATUS_STYLE[jobStatus.status]

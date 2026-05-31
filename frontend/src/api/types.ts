@@ -43,6 +43,8 @@ export interface ConfidenceBreakdown {
   layer3_passed: boolean
   data_presence_issues: string[]
   reviewer_notes: string | null
+  layer1_issues: string[]
+  layer2_issues: string[]
   requires_ca_review: boolean
 }
 
@@ -128,10 +130,13 @@ export interface VendorRiskRecord {
 export interface ReconcileResult {
   task_type: 'GSTR2B_RECONCILE'
   matched_count: number
+  fuzzy_match_count?: number
+  probable_match_count?: number
   total_invoices: number
   itc_safe_inr: string
   itc_at_risk_inr: string
   itc_pending_confirmation_inr: string
+  cdnr_net_inr?: string
   match_results: MatchResult[]
   vendor_risk_scores: VendorRiskRecord[]
   vendor_messages: VendorMessage[]

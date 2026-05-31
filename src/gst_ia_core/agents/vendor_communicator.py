@@ -59,7 +59,7 @@ class VendorCommunicator:
         mismatch: MatchResult,
         vendor_summary: Optional[VendorSummary],
         deadline_days: int,
-        language: Literal['en', 'hi'] = 'hi',
+        language: Literal['en', 'hi'] = 'en',
         ca_name: Optional[str] = None,
     ) -> Optional[VendorMessage]:
         """Generate email + WhatsApp message for one IN_PR_NOT_2B mismatch.
@@ -124,7 +124,7 @@ class VendorCommunicator:
         lang_instruction = (
             'Write in Hindi (Devanagari script). Use formal "आप" register — never "तुम".'
             if language == 'hi'
-            else 'Write in English.'
+            else 'Write all vendor communications in English.'
         )
         tone_guide = {
             'first_time': 'Use a polite, courteous tone — this may be their first oversight.',

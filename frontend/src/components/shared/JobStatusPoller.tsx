@@ -62,6 +62,7 @@ export function JobStatusPoller({ jobId, onComplete, onError, onCancel }: Props)
     }, POLL_INTERVAL_MS)
 
     return () => { if (intervalRef.current) clearInterval(intervalRef.current) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, onComplete, onError])
 
   if (timedOut) {

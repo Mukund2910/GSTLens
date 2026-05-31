@@ -50,6 +50,7 @@ def _inv(
     invoice_date: date = _BASE_DATE,
     taxable_value: Decimal = _AMOUNT,
     total_value: Decimal = _AMOUNT + _TAX,
+    igst: Decimal = _TAX,
     is_reverse_charge: bool = False,
     itc_available: bool = True,
     diff_percent: Optional[Decimal] = None,
@@ -62,15 +63,15 @@ def _inv(
         invoice_date=invoice_date,
         supply_type=SupplyType.B2B,
         taxable_value=taxable_value,
-        igst=_TAX,
+        igst=igst,
         cgst=Decimal('0'),
         sgst=Decimal('0'),
         cess=Decimal('0'),
-        total_tax=_TAX,
+        total_tax=igst,
         total_value=total_value,
         gst_rate=_RATE,
         itc_available=itc_available,
-        itc_eligible_amount=_TAX if itc_available else Decimal('0'),
+        itc_eligible_amount=igst if itc_available else Decimal('0'),
         is_reverse_charge=is_reverse_charge,
         diff_percent=diff_percent,
         itc_blocked_reason=itc_blocked_reason,
@@ -105,32 +106,33 @@ def _build_golden_pairs() -> list[GoldenPair]:
         ))
         idx += 1
 
-    # ── Group B: 20 fuzzy FUZZY_MATCH pairs ───────────────────────────────────
-    # PR has a slightly different invoice number (slash variant) that normalises
-    # to the same string and scores ≥ 90% similarity.
+    # ── Group B: 20 separator-normalised MATCHED pairs ────────────────────────
+    # PR uses a slash-separated invoice number that normalises to the same string
+    # as the 2B record (Logic Ch 5): both become 'INVB####' → Pass 1 MATCHED.
     for i in range(1, 21):
         base_inv = f'INV-B-{i:04d}'
-        pr_inv   = f'INV/B/{i:04d}'   # slash variant → normalises to same
+        pr_inv   = f'INV/B/{i:04d}'
         pairs.append(GoldenPair(
             pair_id=idx,
             gstr2b_records=[_inv('gstr2b', base_inv)],
             pr_records=[_inv('purchase_register', pr_inv)],
-            expected={pr_inv: MatchStatus.FUZZY_MATCH},
-            description=f'fuzzy match pair {i}',
+            expected={pr_inv: MatchStatus.MATCHED},
+            description=f'separator-normalised match pair {i}',
         ))
         idx += 1
 
     # ── Group C: 10 AMOUNT_MISMATCH pairs ─────────────────────────────────────
-    # Same invoice number, same date, same GSTIN — but PR amount differs > ₹1.
+    # Same invoice number, same date, same GSTIN — but PR total_tax differs > ₹1
+    # (Logic Ch 8 compares total_tax, not total_value).
     for i in range(1, 11):
         inv = f'INV-C-{i:04d}'
-        pr_amt = _AMOUNT + Decimal('500')  # ₹500 difference → AMOUNT_MISMATCH
+        pr_igst = _TAX + Decimal('500')   # ₹500 tax difference
         pairs.append(GoldenPair(
             pair_id=idx,
             gstr2b_records=[_inv('gstr2b', inv)],
             pr_records=[_inv('purchase_register', inv,
-                             taxable_value=pr_amt,
-                             total_value=pr_amt + _TAX)],
+                             igst=pr_igst,
+                             total_value=_AMOUNT + pr_igst)],
             expected={inv: MatchStatus.AMOUNT_MISMATCH},
             description=f'amount mismatch pair {i}',
         ))

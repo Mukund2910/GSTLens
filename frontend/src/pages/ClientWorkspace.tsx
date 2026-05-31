@@ -30,6 +30,7 @@ export function ClientWorkspace() {
       setClient(clients.find((c) => c.client_id === clientId) ?? null)
     })
     return unsub
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, clientId])
 
   // Subscribe to real-time job statuses for this client
@@ -37,6 +38,7 @@ export function ClientWorkspace() {
     if (!user || !clientId) return
     const unsub = subscribeToJobStatuses(user.uid, clientId, setJobStatuses)
     return unsub
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, clientId])
 
   function handleJobSubmitted(jobId: string, taskType: TaskType) {

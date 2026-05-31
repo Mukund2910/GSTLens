@@ -121,7 +121,10 @@ export async function uploadFile(
   form.append('file', file)
   const url = `/uploads?tenant_id=${encodeURIComponent(tenantId)}&client_id=${encodeURIComponent(clientId)}&job_id=${encodeURIComponent(uploadId)}`
   const res = await apiClient.post<{ s3_key: string; filename: string }>(url, form, {
-    headers: { 'Content-Type': 'multipart/form-data' },
+    headers: {
+      'Content-Type': 'multipart/form-data',
+      'X-Idempotency-Key': crypto.randomUUID(),
+    },
   })
   return res.data
 }

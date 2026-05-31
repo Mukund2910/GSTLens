@@ -134,7 +134,11 @@ def _normalize_result_for_api(raw: dict) -> dict:
             'layer2_score':       round(_f(cb.get('layer2_score', 0)) * 100),  # 0–1 → 0–100
             'layer3_passed':      bool(cb.get('layer3_passed', False)),
             'data_presence_issues': cb.get('data_presence_issues') or [],
-            'reviewer_notes':     cb.get('reviewer_notes'),
+            # reviewer_notes lives on the top-level AnalysisResult, not the
+            # confidence breakdown — read it from there (fall back for old rows).
+            'reviewer_notes':     raw.get('reviewer_notes') or cb.get('reviewer_notes'),
+            'layer1_issues':      raw.get('layer1_issues') or [],
+            'layer2_issues':      raw.get('layer2_issues') or [],
             'requires_ca_review': bool(cb.get('requires_ca_review', False)),
         },
     }
@@ -282,6 +286,30 @@ async def list_jobs(
     return [_job_to_response(j, include_result=False) for j in jobs]
 
 
+@router.get('/{job_id}/result')
+async def get_job_result(job_id: str, request: Request) -> dict:
+    """Return ONLY the analysis result for a completed job (PRD Diagram 7).
+
+    This is a thin alias of GET /jobs/{job_id} for clients that only want the
+    payload — useful when polling a long job and the metadata is already known.
+    Returns 404 if the job does not exist, 403 if it belongs to a different
+    tenant, and 409 with `{status: ...}` if the job has not yet completed.
+    """
+    full = await get_job(job_id, request)
+    if full.status not in ('complete', 'failed'):
+        raise HTTPException(
+            status_code=409,
+            detail={'status': full.status, 'message': 'Job is not yet complete'},
+        )
+    return {
+        'job_id':        full.job_id,
+        'status':        full.status,
+        'result':        full.result,
+        'error_code':    full.error_code,
+        'error_message': full.error_message,
+    }
+
+
 @router.get('/{job_id}', response_model=JobResponse)
 async def get_job(job_id: str, request: Request) -> JobResponse:
     from gst_ia_api.db.session import get_write_session
@@ -345,6 +373,9 @@ def _update_job(job_id: str, **kwargs: object) -> None:
     except ValueError:
         return
 
+    tenant_id_str: Optional[str] = None
+    task_type_str: str = 'unknown'
+
     with get_sync_session() as session:
         job: AnalysisJob | None = session.get(AnalysisJob, job_uuid)
         if job is None:
@@ -366,9 +397,73 @@ def _update_job(job_id: str, **kwargs: object) -> None:
         if error_message is not None:
             job.error_message = str(error_message)
 
+        # Snapshot identifiers for post-commit work (after the session closes
+        # the ORM attributes would be detached).
+        tenant_id_str = str(job.tenant_id) if job.tenant_id else None
+        task_type_str = job.task_type or 'unknown'
+
     if new_status in ('complete', 'failed'):
         jobs_total.labels(
-            task='unknown',
+            task=task_type_str,
             status=str(new_status),
             tenant_plan='unknown',
         ).inc()
+        _fire_job_status_webhooks(
+            job_id=job_id,
+            tenant_id=tenant_id_str,
+            task_type=task_type_str,
+            status=str(new_status),
+            result=kwargs.get('result'),
+            error_code=kwargs.get('error_code'),
+            error_message=kwargs.get('error_message'),
+        )
+
+
+def _fire_job_status_webhooks(
+    *,
+    job_id: str,
+    tenant_id: Optional[str],
+    task_type: str,
+    status: str,
+    result: Optional[object] = None,
+    error_code: Optional[object] = None,
+    error_message: Optional[object] = None,
+) -> None:
+    """Fire JOB_COMPLETED / JOB_FAILED webhooks to the tenant with PRD-mandated
+    retries (30s / 120s / 300s) executed in a background daemon thread so the
+    caller is never blocked by webhook latency.
+
+    The job is already persisted before this runs; webhook delivery is
+    fire-and-forget from the API path's perspective, but the retry chain
+    inside `deliver_webhook_with_retry` is preserved.
+    """
+    if not tenant_id:
+        return
+    from gst_ia_api.webhook_delivery import WebhookEvent, dispatch_webhook_async
+    from gst_ia_api.routers.webhooks import get_webhooks_for_event
+
+    event = WebhookEvent.JOB_COMPLETED if status == 'complete' else WebhookEvent.JOB_FAILED
+    data = {
+        'job_id':        job_id,
+        'tenant_id':     tenant_id,
+        'task_type':     task_type,
+        'status':        status,
+        'result':        result,
+        'error_code':    error_code,
+        'error_message': error_message,
+    }
+    try:
+        hooks = get_webhooks_for_event(tenant_id, event)
+    except Exception:
+        return
+
+    for hook in hooks:
+        dispatch_webhook_async(
+            webhook_id=hook['webhook_id'],
+            url=hook['url'],
+            secret=hook['secret'],
+            event=event,
+            data=data,
+            tenant_id=tenant_id,
+            job_id=job_id,
+        )

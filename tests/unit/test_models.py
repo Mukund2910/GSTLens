@@ -217,8 +217,11 @@ def test_all_13_match_statuses_defined():
 
 # ─── SupplyType ──────────────────────────────────────────────────────────────
 
-def test_all_7_supply_types_defined():
-    expected = {'B2B', 'B2BA', 'CDNR', 'CDNA', 'ISD', 'IMPG', 'IMPGSEZ'}
+def test_all_supply_types_defined():
+    expected = {
+        'B2B', 'B2BA', 'CDNR', 'CDNA', 'ISD', 'IMPG', 'IMPGSEZ',
+        'ECO', 'DNR', 'ITC_REVERSAL',
+    }
     assert set(SupplyType) == expected
 
 
@@ -309,16 +312,21 @@ def test_all_5_webhook_event_types_defined():
 
 # ─── AuditEvent ──────────────────────────────────────────────────────────────
 
-def test_15_audit_event_types_defined():
-    assert len(AUDIT_EVENT_TYPES) == 15
+def test_all_audit_event_types_defined():
+    # 15 original event types + 1 (`webhook.attempt_started`) added so the
+    # webhook dispatcher's audit trail can pair a start row with the eventual
+    # terminal outcome. See docs/production_checklist.md (Gap A) for the
+    # reaper query that depends on every dispatch having both rows.
+    assert len(AUDIT_EVENT_TYPES) == 16
 
 
 def test_all_required_audit_event_types_present():
     required = {
         'file.uploaded', 'file.rejected', 'job.queued', 'job.started',
         'job.completed', 'job.failed', 'result.viewed', 'notice.drafted',
-        'notice.filed', 'webhook.fired', 'webhook.delivered', 'webhook.failed',
-        'vendor.risk_changed', 'api_key.created', 'tenant_isolation.violation',
+        'notice.filed', 'webhook.fired', 'webhook.attempt_started',
+        'webhook.delivered', 'webhook.failed', 'vendor.risk_changed',
+        'api_key.created', 'tenant_isolation.violation',
     }
     assert required == AUDIT_EVENT_TYPES
 

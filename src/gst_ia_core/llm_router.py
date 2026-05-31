@@ -19,11 +19,17 @@ llm_calls_total = Counter(
 class _Tier:
     model: str
 
+# Free tiers are tried first; the paid model (`gemini-2.5-pro`) is reserved
+# for cases where free tiers fail (rate-limited, low-confidence output, etc.).
+# The single deliberate paid-tier callsite for hard structured-extraction work
+# is `pr_format_detector.llm_detect_columns`, which bypasses this router and
+# pins `gemini-2.5-pro` directly per the PR-parsing production policy.
+# No local-model fallback: when all Gemini tiers are exhausted the router raises
+# AllLLMsExhaustedError rather than calling a local Ollama model.
 _TIERS: list[_Tier] = [
-    _Tier('gemini-2.5-pro'),
     _Tier('gemini-2.5-flash'),
     _Tier('gemini-2.5-flash-lite'),
-    _Tier('qwen2.5-coder:7b'),
+    _Tier('gemini-2.5-pro'),
 ]
 
 _TIER_NAMES: list[str] = [t.model for t in _TIERS]

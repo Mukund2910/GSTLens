@@ -81,7 +81,9 @@ class GraphState(TypedDict, total=False):
     action_items: list[str]
     llm_confidence_raw: str       # Raw 'low'/'medium'/'high' from LLM (overridden)
     layer1_passed: bool
+    layer1_issues: list[str]
     layer2_score: Decimal
+    layer2_issues: list[str]
     layer3_passed: bool
     reviewer_notes: Optional[str]
     data_presence_issues: list[str]

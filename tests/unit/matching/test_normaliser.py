@@ -14,57 +14,62 @@ from gst_ia_core.matching.normaliser import (
 )
 
 
-# ─── normalise_invoice_number (Pass 1 — separators preserved) ─────────────────
+# ─── normalise_invoice_number (Pass 1 — ALL separators stripped, leading zeros after alpha stripped)
 
 class TestNormaliseInvoiceNumber:
     def test_strips_leading_trailing_whitespace(self):
-        assert normalise_invoice_number('  INV-001  ') == 'INV-001'
+        # Strip whitespace, strip '-', strip leading zeros: INV-001 → INV1
+        assert normalise_invoice_number('  INV-001  ') == 'INV1'
 
     def test_uppercases(self):
-        assert normalise_invoice_number('inv-001') == 'INV-001'
+        assert normalise_invoice_number('inv-001') == 'INV1'
 
-    def test_preserves_separators(self):
-        assert normalise_invoice_number('INV-001') == 'INV-001'
-        assert normalise_invoice_number('INV/001') == 'INV/001'
+    def test_strips_separators(self):
+        # Both dash and slash are stripped; leading zeros stripped → same result
+        assert normalise_invoice_number('INV-001') == 'INV1'
+        assert normalise_invoice_number('INV/001') == 'INV1'
 
-    def test_dash_and_slash_are_different(self):
-        assert normalise_invoice_number('INV-001') != normalise_invoice_number('INV/001')
+    def test_dash_and_slash_are_equal(self):
+        # Both normalise to 'INV1' — separator-blind by design (Logic Ch 5)
+        assert normalise_invoice_number('INV-001') == normalise_invoice_number('INV/001')
 
     def test_empty_string(self):
         assert normalise_invoice_number('') == ''
 
     def test_numeric_invoice(self):
+        # Pure numeric — no alpha prefix, so no leading-zero stripping
         assert normalise_invoice_number('  12345  ') == '12345'
 
 
-# ─── normalise_invoice_number_fuzzy (Pass 2 — separators stripped) ────────────
+# ─── normalise_invoice_number_fuzzy (alias of normalise_invoice_number since Logic Ch 5)
 
 class TestNormaliseInvoiceNumberFuzzy:
     def test_strips_dash_separator(self):
-        assert normalise_invoice_number_fuzzy('INV-001') == 'INV001'
+        # Leading zeros after alpha are stripped: INV-001 → INV001 → INV1
+        assert normalise_invoice_number_fuzzy('INV-001') == 'INV1'
 
     def test_strips_slash_separator(self):
-        assert normalise_invoice_number_fuzzy('INV/001') == 'INV001'
+        assert normalise_invoice_number_fuzzy('INV/001') == 'INV1'
 
     def test_dash_and_slash_become_equal(self):
         a = normalise_invoice_number_fuzzy('INV-001')
         b = normalise_invoice_number_fuzzy('INV/001')
-        assert a == b == 'INV001'
+        assert a == b == 'INV1'
 
     def test_strips_spaces(self):
-        assert normalise_invoice_number_fuzzy('INV 001') == 'INV001'
+        assert normalise_invoice_number_fuzzy('INV 001') == 'INV1'
 
     def test_strips_dots(self):
-        assert normalise_invoice_number_fuzzy('INV.001') == 'INV001'
+        assert normalise_invoice_number_fuzzy('INV.001') == 'INV1'
 
     def test_strips_backslash(self):
-        assert normalise_invoice_number_fuzzy('INV\\001') == 'INV001'
+        assert normalise_invoice_number_fuzzy('INV\\001') == 'INV1'
 
     def test_uppercases(self):
-        assert normalise_invoice_number_fuzzy('inv-001') == 'INV001'
+        assert normalise_invoice_number_fuzzy('inv-001') == 'INV1'
 
     def test_complex_tally_format(self):
-        # Tally uses formats like "Sales/2024-25/001"
+        # Zeros in '001' follow digit '5', not an alpha char — not stripped
         a = normalise_invoice_number_fuzzy('Sales/2024-25/001')
         b = normalise_invoice_number_fuzzy('Sales 2024 25 001')
         assert a == b == 'SALES202425001'

@@ -10,7 +10,8 @@ from gst_ia_core.parsers.gstr2b_parser import GSTR2BParser
 from gst_ia_core.parsers.gstr1_parser import GSTR1Parser
 from gst_ia_core.parsers.gstr3b_parser import GSTR3BParser
 from gst_ia_core.parsers.notice_pdf_parser import NoticePDFParser
-from gst_ia_core.parsers.pr_parser import PRParser
+from gst_ia_core.parsers.pr_parser import parse_purchase_register
+from gst_ia_core.parsers.pr_invoice import to_invoice_record
 from gst_ia_core.state import GraphState
 
 
@@ -39,9 +40,20 @@ def _parse_gstr2b(path: Path, tenant_id: str = '', job_id: str = '') -> tuple[st
 
 
 def _parse_pr(path: Path, tenant_id: str = '', job_id: str = '') -> tuple[str, list[Any], list[str]]:
-    parser = PRParser(tenant_id=tenant_id or 'default', job_id=job_id or 'default')
-    records = parser.parse(path)
-    warnings: list[str] = []
+    """Run the production PR pipeline and adapt outputs to legacy InvoiceRecord JSON.
+
+    `parse_purchase_register` emits Invoice dataclasses; the engine still consumes
+    InvoiceRecord pydantic models, so we adapt via `to_invoice_record`. Period-aware
+    Stage 5 validation is skipped here (extractor has no period context); period
+    classification happens downstream against GSTR-2B period.
+    """
+    result = parse_purchase_register(path)
+    tid, jid = (tenant_id or 'default'), (job_id or 'default')
+    records = [
+        to_invoice_record(inv, tid, jid, i)
+        for i, inv in enumerate(result['records'], start=1)
+    ]
+    warnings = list(result.get('warnings') or [])
     return 'purchase_register', [r.model_dump(mode='json') for r in records], warnings
 
 

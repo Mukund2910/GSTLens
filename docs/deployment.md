@@ -40,7 +40,6 @@ Services after `make dev`:
 | `MINIO_SECRET_KEY` | ✓ | MinIO secret key |
 | `JWT_SECRET_KEY` | ✓ | HS256 signing secret (≥ 32 chars) |
 | `GEMINI_API_KEY` | ✓ | Google Gemini API key |
-| `OLLAMA_BASE_URL` | | Ollama fallback URL (default: `http://ollama:11434`) |
 | `LOG_LEVEL` | | `INFO` (default) \| `DEBUG` \| `WARNING` |
 | `RATE_LIMIT_STARTER` | | Requests/min for starter plan (default: 60) |
 | `RATE_LIMIT_PROFESSIONAL` | | Requests/min for professional plan (default: 300) |
